@@ -273,6 +273,42 @@ async def download_image_from_link(
     )
 
 
+def shrink_for_telegram(
+    data: bytes,
+    *,
+    max_side: int = 2560,
+    quality: int = 88,
+) -> bytes:
+    """Downscale/re-encode an image so the re-upload to Telegram is fast.
+
+    The flaky "Server disconnected" error happens while re-uploading the
+    freshly downloaded bytes back to the Bot API. Keeping the payload small
+    (≤ ``max_side`` px on the long side, JPEG) makes that upload quick and
+    robust. Never raises: on any problem (or if the result would not be
+    smaller) the original bytes are returned unchanged.
+    """
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as img:
+            img = img.convert("RGB")
+            w, h = img.size
+            scale = min(1.0, max_side / max(w, h)) if max(w, h) else 1.0
+            if scale < 1.0:
+                img = img.resize(
+                    (max(1, int(w * scale)), max(1, int(h * scale))),
+                    Image.LANCZOS,
+                )
+            buffer = io.BytesIO()
+            img.save(buffer, format="JPEG", quality=quality, optimize=True,
+                     progressive=True)
+            result = buffer.getvalue()
+        return result if 0 < len(result) < len(data) else data
+    except Exception:  # noqa: BLE001 - must never break the flow
+        return data
+
+
 # --------------------------------------------------------------------------- #
 #                    CLI: ручная проверка ссылки (python -m …)                #
 # --------------------------------------------------------------------------- #

@@ -1,15 +1,54 @@
 # utils/helpers.py
 """Helper functions for formatting and text processing"""
+import asyncio
 import logging
 import re
 import json
 import html
 from aiogram.types import Message, MessageOriginUser, MessageOriginChat, MessageOriginHiddenUser, MessageOriginChannel
+from aiogram.exceptions import (
+    TelegramNetworkError,
+    TelegramRetryAfter,
+    TelegramServerError,
+)
 from datetime import datetime, date
 from typing import Optional, Dict
 from utils.i18n import i18n, t
 
 logger = logging.getLogger(__name__)
+
+
+async def call_with_retry(func, *args, attempts: int = 4, base_delay: float = 1.5, **kwargs):
+    """Call an async Telegram API method, retrying on transient failures.
+
+    Telegram (or an intermediate proxy) sometimes drops the TCP connection
+    mid-request — most often on larger multipart uploads such as re-uploading
+    a freshly downloaded photo. aiogram surfaces this as ``TelegramNetworkError``
+    ("Server disconnected"). A simple retry on a fresh connection almost always
+    succeeds, so we retry with exponential backoff instead of failing the flow.
+
+    - ``TelegramRetryAfter`` -> wait the delay the server asked for.
+    - ``TelegramNetworkError`` / ``TelegramServerError`` -> exponential backoff.
+
+    Re-raises the last error if every attempt fails.
+    """
+    last_exc: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return await func(*args, **kwargs)
+        except TelegramRetryAfter as exc:
+            last_exc = exc
+            delay = float(getattr(exc, "retry_after", base_delay) or base_delay)
+        except (TelegramNetworkError, TelegramServerError) as exc:
+            last_exc = exc
+            delay = base_delay * (2 ** (attempt - 1))
+        if attempt < attempts:
+            logger.warning(
+                "Telegram call %s failed (attempt %d/%d): %r — retrying in %.1fs",
+                getattr(func, "__name__", func), attempt, attempts, last_exc, delay,
+            )
+            await asyncio.sleep(delay)
+    raise last_exc
 
 # Диапазоны кодовых точек эмодзи и декоративных пиктограмм
 # (синхронизировано с web/helpers.py — тот же паттерн используется на сайте)

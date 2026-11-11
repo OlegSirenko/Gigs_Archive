@@ -11,7 +11,8 @@ import json
 from aiogram import Router, F, types
 from aiogram.fsm.context import FSMContext
 from aiogram.filters import Command, Filter
-from aiogram.exceptions import TelegramAPIError
+
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 from aiogram.types import InputMediaPhoto, BufferedInputFile
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from bot.states import PosterSubmission
@@ -32,6 +33,7 @@ from utils.image_link import (
     download_image_from_link,
     extract_instagram_link,
     looks_like_instagram_url,
+    shrink_for_telegram,
 )
 from db.models import get_session, User, Poster
 from db.crud import get_or_create_user, create_poster, commit_poster, get_user_stats
@@ -40,6 +42,7 @@ from utils.helpers import (
     validate_caption,
     extract_forwarded_info,
     describe_telegram_error,
+    call_with_retry,
     TG_CAPTION_LIMIT,
 )
 from utils.html import get_html_caption
@@ -1036,13 +1039,34 @@ async def process_instagram_link(message: types.Message, state: FSMContext):
         await state.clear()
         return
 
-    # Re-upload the image to Telegram to get a permanent photo_file_id
-    sent = await message.answer_photo(
-        BufferedInputFile(result.data, filename=result.filename or "poster.jpg"),
-        caption=t('poster_flow.image_link.confirm_question', language),
-        parse_mode="HTML",
-        reply_markup=image_confirmation_keyboard(language).as_markup()
-    )
+    # Shrink large originals so the re-upload is fast and reliable.
+    # (Pillow runs in a worker thread; never blocks the event loop.)
+    image_bytes = await asyncio.to_thread(shrink_for_telegram, result.data)
+
+    # Re-upload the image to Telegram to get a permanent photo_file_id.
+    # Retry on transient network errors: Telegram/proxies sometimes drop the
+    # connection mid-upload ("Server disconnected"), which a fresh retry fixes.
+    try:
+        sent = await call_with_retry(
+            message.answer_photo,
+            BufferedInputFile(image_bytes, filename=result.filename or "poster.jpg"),
+            caption=t('poster_flow.image_link.confirm_question', language),
+            parse_mode="HTML",
+            reply_markup=image_confirmation_keyboard(language).as_markup(),
+        )
+    except (TelegramAPIError, TelegramNetworkError) as exc:
+        logger.exception(
+            "Failed to re-upload downloaded image for user %s after retries: %r",
+            message.from_user.id, exc
+        )
+        await message.answer(
+            t('poster_flow.image_link.failed', language),
+            parse_mode="HTML",
+            reply_markup=retry_keyboard(language).as_markup()
+        )
+        await state.clear()
+        return
+
     photo_file_id = sent.photo[-1].file_id
 
     # Store everything needed by the rest of the flow

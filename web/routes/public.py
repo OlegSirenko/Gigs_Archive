@@ -1,5 +1,6 @@
 import os
 import time
+import json
 from datetime import datetime, timedelta
 from fastapi import APIRouter, BackgroundTasks, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse  # <-- ДОБАВЬТЕ RedirectResponse
@@ -343,6 +344,59 @@ def article_detail(request: Request, slug: str):
     return templates.TemplateResponse(request, "article_detail.html", _ctx(
         request, article=article,
     ))
+
+
+# ---------------- Network (Граф групп) ----------------
+def _json_for_script(obj) -> str:
+    """json.dumps, безопасный для вставки внутрь <script>: «</» экранируем,
+    чтобы строка вида "</script>" в данных не закрыла тег раньше времени."""
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+
+
+@router.get("/network")
+def network_page(request: Request):
+    # Новые одобренные посты сначала попадают в posters_web.db (throttled sync),
+    # затем граф видит изменившуюся подпись и пересобирается (см. web/network.py).
+    _refresh_web_db_throttled()
+    from web.network import build_network_data
+    data = build_network_data()
+    return templates.TemplateResponse(request, "network.html", _ctx(
+        request,
+        nodes_json=_json_for_script(data["nodes"]),
+        edges_json=_json_for_script(data["edges"]),
+        node_metadata_json=_json_for_script(data["node_metadata"]),
+        edge_metadata_json=_json_for_script(data["edge_metadata"]),
+        options_json=_json_for_script(data["options"]),
+        version_json=_json_for_script(data["version"]),
+        net_stats=data["stats"],
+    ))
+
+
+# ---- Auto-refresh API for /network (page polls these two endpoints) --------
+# /version — крошечный ответ: меняется ли граф вообще.
+# /data    — полный граф (лёгкий при 200 узлах), запрашивается только при
+#            смене версии, чтобы не гонять десятки КБ зря.
+@router.get("/api/network/version")
+def network_version():
+    _refresh_web_db_throttled()
+    from web.network import build_network_data
+    data = build_network_data()
+    return {"version": data["version"], "stats": data["stats"]}
+
+
+@router.get("/api/network/data")
+def network_data():
+    _refresh_web_db_throttled()
+    from web.network import build_network_data
+    data = build_network_data()
+    return {
+        "version": data["version"],
+        "nodes": data["nodes"],
+        "edges": data["edges"],
+        "node_metadata": data["node_metadata"],
+        "edge_metadata": data["edge_metadata"],
+        "stats": data["stats"],
+    }
 
 
 @router.get("/api/poster-image/{poster_id}")

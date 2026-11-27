@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+
+{% block title %}Граф групп — {{ site_name }}{% endblock %}
+{% block description %}Интерактивный граф: какие группы играли вместе. Узлы — группы, связи — совместные концерты.{% endblock %}
+{% block og_title %}Граф групп — {{ site_name }}{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="/static/css/vis-network.css">
+<style>
+    /* ===== Страница графа: палитра сайта Gigs Archive (ransom / grunge) ===== */
+    main.container {
+        max-width: 100% !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+    }
+    :root { --nav-h: 72px; }
+
+    #mynetwork {
+        position: fixed;
+        top: var(--nav-h); left: 0; right: 0; bottom: 0;
+        background: var(--ink);
+    }
+    #mynetwork canvas { background: var(--ink) !important; }
+    div.vis-tooltip {
+        background: var(--ink) !important; color: var(--paper) !important;
+        border: 2px solid var(--border-color) !important;
+        font-family: var(--font-type) !important;
+        white-space: pre-line;
+    }
+
+    #left-panel {
+        position: fixed; top: calc(var(--nav-h) + 12px); left: 10px; width: 280px;
+        max-height: 80vh; overflow-y: auto;
+        background: rgba(20, 20, 29, .96); color: var(--paper);
+        padding: 15px; border: 2px solid var(--border-color); border-radius: 2px;
+        z-index: 1000; font-family: var(--font-type);
+        box-shadow: 5px 6px 0 rgba(0, 0, 0, .55);
+    }
+    #left-panel h2 {
+        margin: 0 0 12px; font-family: var(--font-stencil); font-size: 1rem;
+        color: var(--gold); letter-spacing: .05em; text-transform: uppercase;
+    }
+    #search-input {
+        width: 100%; padding: 10px; margin-bottom: 15px; border-radius: 2px;
+        border: 2px solid var(--border-color); background: var(--ink); color: var(--paper);
+        box-sizing: border-box; font-size: 14px; font-family: var(--font-type);
+    }
+    #search-input::placeholder { color: var(--muted); }
+    #search-input:focus { outline: none; border-color: var(--gold); }
+    #band-list { list-style: none; padding: 0; margin: 0; }
+    #band-list li {
+        padding: 10px; cursor: pointer; border-bottom: 1px dashed rgba(244, 208, 63, .15);
+        font-size: 14px; transition: background .15s, color .15s;
+        display: flex; justify-content: space-between; gap: 8px;
+    }
+    #band-list li:hover { background: var(--gold); color: var(--ink); }
+    .band-count { color: var(--muted); font-size: 12px; }
+    #band-list li:hover .band-count { color: var(--ink); }
+
+    #info-panel {
+        position: fixed; top: calc(var(--nav-h) + 12px); right: 10px; width: 350px;
+        max-height: 80vh; overflow-y: auto;
+        background: rgba(20, 20, 29, .96); color: var(--paper);
+        padding: 20px; border: 2px solid var(--border-color); border-radius: 2px;
+        display: none; z-index: 1000; font-family: var(--font-type);
+        box-shadow: 5px 6px 0 rgba(0, 0, 0, .55);
+    }
+    #info-panel h3 {
+        margin-top: 0; color: var(--gold); font-family: var(--font-stencil);
+        border-bottom: 2px dashed var(--border-color); padding-bottom: 10px;
+    }
+    #info-panel ul { padding-left: 20px; margin: 0; }
+    #info-panel li { margin-bottom: 8px; line-height: 1.4; }
+    #info-panel a { color: var(--purple); text-decoration: none; font-weight: bold; margin-left: 5px; }
+    #info-panel a:hover { color: var(--red); text-decoration: underline; }
+    #close-panel { float: right; cursor: pointer; color: var(--muted); font-size: 20px; margin-top: -5px; }
+    #close-panel:hover { color: var(--gold); }
+    .subtitle { font-size: 12px; color: var(--muted); margin-bottom: 15px; display: block; }
+
+    #panel-toggle {
+        display: none; position: fixed; top: calc(var(--nav-h) + 12px); left: 10px; z-index: 1001;
+        background: var(--gold); color: var(--ink); border: 2px solid var(--ink);
+        border-radius: 2px; padding: 10px 14px; font-size: 15px; cursor: pointer;
+        font-family: var(--font-stencil); box-shadow: 3px 3px 0 rgba(0, 0, 0, .6);
+    }
+
+    /* Индикатор авто-обновления графа (появляется только при новых данных) */
+    #live-status {
+        position: fixed; top: calc(var(--nav-h) + 14px); left: 50%; transform: translateX(-50%);
+        z-index: 1000; font-family: var(--font-type); font-size: 12px;
+        color: var(--paper); background: rgba(20, 20, 29, .92);
+        border: 2px solid var(--border-color); padding: 5px 14px; border-radius: 20px;
+        pointer-events: none; opacity: 0; transition: opacity .3s, background .3s, color .3s;
+    }
+    #live-status.show { opacity: 1; }
+    #live-status.flash { background: var(--green); color: var(--ink); border-color: var(--green); }
+
+    @media (max-width: 768px) {
+        #panel-toggle { display: block; }
+        #left-panel {
+            display: none;
+            top: calc(var(--nav-h) + 62px); left: 10px; right: 10px; width: auto;
+            max-height: 45vh;
+        }
+        #left-panel.open { display: block; }
+        #info-panel {
+            top: auto; bottom: 10px; left: 10px; right: 10px; width: auto;
+            max-height: 50vh;
+        }
+        #search-input { font-size: 16px; }
+        #band-list li { padding: 12px 10px; font-size: 15px; }
+        #close-panel { font-size: 26px; padding: 0 6px; }
+    }
+</style>
+
+<button id="panel-toggle" onclick="document.getElementById('left-panel').classList.toggle('open')">☰ Группы</button>
+
+<div id="left-panel">
+    <h2>Группы</h2>
+    <input type="text" id="search-input" placeholder="🔍 Поиск группы...">
+    <ul id="band-list"></ul>
+</div>
+
+<div id="info-panel">
+    <span id="close-panel" onclick="document.getElementById('info-panel').style.display='none';">✖</span>
+    <h3 id="panel-title">Детали</h3>
+    <span class="subtitle" id="panel-subtitle"></span>
+    <ul id="panel-content"></ul>
+</div>
+
+<div id="mynetwork"></div>
+<div id="live-status"></div>
+
+<script src="/static/js/vis-network.min.js"></script>
+<script type="text/javascript">
+(function () {
+    const visNodes = {{ nodes_json | safe }};
+    const visEdges = {{ edges_json | safe }};
+    let nodeData = {{ node_metadata_json | safe }};
+    let edgeData = {{ edge_metadata_json | safe }};
+    const netOptions = {{ options_json | safe }};
+    let currentVersion = {{ version_json | safe }};
+
+    // Как часто страница проверяет новые посты (мс). Сервер отвечает дешёво:
+    // тяжёлый граф качается только когда версия реально изменилась.
+    const POLL_MS = 30000;
+
+    const container = document.getElementById('mynetwork');
+    const nodes = new vis.DataSet(visNodes);
+    const edges = new vis.DataSet(visEdges);
+    const network = new vis.Network(container, { nodes: nodes, edges: edges }, netOptions);
+
+    let allBands = [];
+    let currentFilter = "";
+    function recomputeBands() {
+        allBands = Object.keys(nodeData).sort((a, b) => nodeData[b].length - nodeData[a].length);
+    }
+    recomputeBands();
+
+    function renderList(items) {
+        if (items.length === 0) return "<li>Нет постов</li>";
+        let html = "";
+        items.forEach(function (item) {
+            html += "<li>📅 " + item.date;
+            if (item.note) html += " <i>(" + item.note + ")</i>";
+            if (item.link) html += "<a href='" + item.link + "' target='_blank'>[Пост]</a>";
+            html += "</li>";
+        });
+        return html;
+    }
+
+    function showNodeInfo(nodeId) {
+        if (window.innerWidth <= 768) document.getElementById('left-panel').classList.remove('open');
+        var items = nodeData[nodeId] || [];
+        document.getElementById('panel-title').innerText = "🎸 " + nodeId;
+        document.getElementById('panel-subtitle').innerText = "Всего постов: " + items.length;
+        document.getElementById('panel-content').innerHTML = renderList(items);
+        document.getElementById('info-panel').style.display = 'block';
+    }
+
+    function showEdgeInfo(edgeId) {
+        if (window.innerWidth <= 768) document.getElementById('left-panel').classList.remove('open');
+        var edge = edges.get(edgeId);
+        var key1 = edge.from + "|" + edge.to;
+        var key2 = edge.to + "|" + edge.from;
+        var items = edgeData[key1] || edgeData[key2] || [];
+
+        document.getElementById('panel-title').innerText = "🤝 " + edge.from + " + " + edge.to;
+        document.getElementById('panel-subtitle').innerText = "Играли вместе: " + items.length + " раз(а)";
+        document.getElementById('panel-content').innerHTML = renderList(items);
+        document.getElementById('info-panel').style.display = 'block';
+    }
+
+    const listContainer = document.getElementById('band-list');
+    function renderBandList() {
+        listContainer.innerHTML = "";
+        const filtered = allBands.filter(b => b.toLowerCase().includes(currentFilter.toLowerCase()));
+
+        if (filtered.length === 0) {
+            listContainer.innerHTML = "<li style='color: #888;'>Ничего не найдено</li>";
+            return;
+        }
+
+        filtered.forEach(band => {
+            const li = document.createElement('li');
+            li.innerHTML = `<span>${band}</span> <span class="band-count">${nodeData[band].length}</span>`;
+            li.onclick = () => {
+                network.focus(band, { scale: 1.5, animation: { duration: 500, easingFunction: 'easeInOutQuad' } });
+                network.selectNodes([band]);
+                showNodeInfo(band);
+            };
+            listContainer.appendChild(li);
+        });
+    }
+
+    document.getElementById('search-input').addEventListener('input', function (e) {
+        currentFilter = e.target.value;
+        renderBandList();
+    });
+
+    renderBandList();
+
+    network.on("click", function (params) {
+        if (params.nodes.length > 0) {
+            showNodeInfo(params.nodes[0]);
+        } else if (params.edges.length > 0) {
+            showEdgeInfo(params.edges[0]);
+        } else {
+            document.getElementById('info-panel').style.display = 'none';
+        }
+    });
+
+    // ===== Авто-обновление: новые посты появляются без перезагрузки =====
+    const statusEl = document.getElementById('live-status');
+    let statusTimer = null;
+    function setStatus(text, flash) {
+        clearTimeout(statusTimer);
+        statusEl.textContent = text;
+        statusEl.classList.add('show');
+        statusEl.classList.toggle('flash', !!flash);
+        statusTimer = setTimeout(() => statusEl.classList.remove('show', 'flash'), flash ? 5000 : 2000);
+    }
+
+    // Инкрементально применяем новый граф: существующие узлы сохраняют позиции
+    // (камера не сбрасывается), добавляются только новые, удаляются пропавшие.
+    function applyUpdate(payload) {
+        const newNodes = payload.nodes || [];
+        const newEdges = payload.edges || [];
+        const newNodeIds = new Set(newNodes.map(n => n.id));
+        const newEdgeIds = new Set(newEdges.map(e => e.id));
+
+        edges.remove(edges.getIds().filter(id => !newEdgeIds.has(id)));
+        nodes.remove(nodes.getIds().filter(id => !newNodeIds.has(id)));
+        nodes.update(newNodes);   // update() добавляет отсутствующие и обновляет существующие
+        edges.update(newEdges);
+
+        nodeData = payload.node_metadata || {};
+        edgeData = payload.edge_metadata || {};
+        recomputeBands();
+        renderBandList();         // с учётом текущего поискового фильтра
+
+        currentVersion = payload.version;
+    }
+
+    async function checkForUpdates() {
+        if (document.hidden) return;
+        try {
+            const r = await fetch('/api/network/version', { cache: 'no-store' });
+            if (!r.ok) return;
+            const j = await r.json();
+            if (j.version && j.version !== currentVersion) {
+                const dr = await fetch('/api/network/data', { cache: 'no-store' });
+                if (!dr.ok) return;
+                const payload = await dr.json();
+                applyUpdate(payload);
+                setStatus('🔄 Граф обновлён — новые посты', true);
+            }
+        } catch (e) { /* сеть моргнула — повторим на следующем тике */ }
+    }
+
+    setInterval(checkForUpdates, POLL_MS);
+    // Возвращаясь на вкладку, проверяем сразу, не ждём тика.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdates(); });
+})();
+</script>
+{% endblock %}
+
+{% block footer %}{% endblock %}

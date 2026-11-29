@@ -75,7 +75,7 @@
   "NEW BAND": [],
   "NOIZY BOYS": [],
   "NRCO": [],
-  "O'SCALE": [],
+  "O'SCALE": ["OSCAL", "OSCALE"],
   "ODDMARE": [],
   "PAIN ILLUSION": [],
   "PARADISE ABSURD": [],
@@ -211,5 +211,6 @@
   "UNSEEN": [],
   "GDEGREMIT": [],
   "СИНДИКАТ СЕЛЯВИ": [], 
-  "АСФИКСИЯ": []
+  "АСФИКСИЯ": [],
+  "Сын Отца": ["Алешка Красаучик"] 
 }

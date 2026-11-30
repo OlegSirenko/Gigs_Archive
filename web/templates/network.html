@@ -153,7 +153,6 @@
         <h3 id="panel-title">Детали</h3>
         <span id="close-panel" onclick="document.getElementById('info-panel').style.display='none';">✖</span>
     </div>
-    <span class="subtitle" id="panel-subtitle"></span>
     <div id="panel-content"></div>
 </div>
 
@@ -216,20 +215,13 @@
         el.appendChild(document.createTextNode(band));
     }
 
-    // Профиль группы: описание + ссылки на соцсети. Строим через DOM
-    // (без innerHTML), чтобы данные из band_info.json не могли вставить разметку.
-    function buildProfile(band) {
+    // Соцсети группы: кнопки-ссылки. Строим через DOM (без innerHTML),
+    // чтобы данные из band_info.json не могли вставить разметку.
+    function buildSocials(band) {
         const info = bandInfo[band] || {};
-        const frag = document.createDocumentFragment();
-
-        if (info.description) {
-            const p = document.createElement('p');
-            p.className = 'band-desc';
-            p.textContent = info.description;
-            frag.appendChild(p);
-        }
         const social = info.social || {};
         const names = Object.keys(social);
+        const frag = document.createDocumentFragment();
         if (names.length) {
             const wrap = document.createElement('div');
             wrap.className = 'band-social';
@@ -243,29 +235,43 @@
                 wrap.appendChild(a);
             });
             frag.appendChild(wrap);
-        } else if (!info.logo && !info.description) {
-            const p = document.createElement('p');
-            p.className = 'profile-none';
-            p.textContent = 'Профиль группы не заполнен (band_info.json).';
-            frag.appendChild(p);
         }
         return frag;
     }
 
+    // Профиль: [логотип + название]  ->  соцсети  ->  число постов  ->  посты  ->  описание
     function showNodeInfo(nodeId) {
         if (window.innerWidth <= 768) document.getElementById('left-panel').classList.remove('open');
-        var items = nodeData[nodeId] || [];
+        const items = nodeData[nodeId] || [];
+        const info = bandInfo[nodeId] || {};
         setPanelTitle(nodeId);
-        document.getElementById('panel-subtitle').innerText = "Всего постов: " + items.length;
 
         const content = document.getElementById('panel-content');
         content.innerHTML = "";
-        content.appendChild(buildProfile(nodeId));
 
+        if (info.description) {
+            const p = document.createElement('p');
+            p.className = 'band-desc';
+            p.textContent = info.description;
+            content.appendChild(p);
+        }
+        
+        // 1) Соцсети
+        content.appendChild(buildSocials(nodeId));
+
+        // 2) Число постов
+        const count = document.createElement('div');
+        count.className = 'subtitle';
+        count.textContent = "Всего постов: " + items.length;
+        content.appendChild(count);
+
+        // 3) Список постов (даты + ссылки)
         const ul = document.createElement('ul');
         ul.className = 'post-list';
         ul.innerHTML = renderList(items);
         content.appendChild(ul);
+
+        
 
         document.getElementById('info-panel').style.display = 'block';
     }
@@ -278,10 +284,15 @@
         var items = edgeData[key1] || edgeData[key2] || [];
 
         document.getElementById('panel-title').innerText = "🤝 " + edge.from + " + " + edge.to;
-        document.getElementById('panel-subtitle').innerText = "Играли вместе: " + items.length + " раз(а)";
 
         const content = document.getElementById('panel-content');
         content.innerHTML = "";
+
+        const count = document.createElement('div');
+        count.className = 'subtitle';
+        count.textContent = "Играли вместе: " + items.length + " раз(а)";
+        content.appendChild(count);
+
         const ul = document.createElement('ul');
         ul.className = 'post-list';
         ul.innerHTML = renderList(items);

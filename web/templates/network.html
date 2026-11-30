@@ -65,17 +65,44 @@
         display: none; z-index: 1000; font-family: var(--font-type);
         box-shadow: 5px 6px 0 rgba(0, 0, 0, .55);
     }
+    /* Шапка панели: [логотип] Название ......... ✖ — всё в одну строку */
+    .panel-head {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 10px; border-bottom: 2px dashed var(--border-color);
+        padding-bottom: 10px; margin-bottom: 12px;
+    }
     #info-panel h3 {
-        margin-top: 0; color: var(--gold); font-family: var(--font-stencil);
-        border-bottom: 2px dashed var(--border-color); padding-bottom: 10px;
+        margin: 0; color: var(--gold); font-family: var(--font-stencil);
+        display: flex; align-items: center; gap: 10px; min-width: 0;
+        font-size: 1rem; line-height: 1.2;
     }
     #info-panel ul { padding-left: 20px; margin: 0; }
     #info-panel li { margin-bottom: 8px; line-height: 1.4; }
     #info-panel a { color: var(--purple); text-decoration: none; font-weight: bold; margin-left: 5px; }
     #info-panel a:hover { color: var(--red); text-decoration: underline; }
-    #close-panel { float: right; cursor: pointer; color: var(--muted); font-size: 20px; margin-top: -5px; }
+    #close-panel { cursor: pointer; color: var(--muted); font-size: 20px; flex: 0 0 auto; line-height: 1; }
     #close-panel:hover { color: var(--gold); }
     .subtitle { font-size: 12px; color: var(--muted); margin-bottom: 15px; display: block; }
+
+    /* Логотип группы слева от названия в шапке панели (по клику на круг) */
+    .panel-title-logo {
+        width: 40px; height: 40px; object-fit: cover; flex: 0 0 auto;
+        border: 2px solid var(--border-color); border-radius: 2px;
+        background: var(--ink);
+    }
+    .band-desc { color: var(--paper); font-size: 13px; line-height: 1.5; margin: 0 0 14px; }
+    .band-social { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .band-social-link {
+        display: inline-block; padding: 5px 12px; font-size: 12px;
+        font-family: var(--font-stencil); letter-spacing: .04em; text-transform: uppercase;
+        background: var(--gold); color: var(--ink); text-decoration: none;
+        border: 2px solid var(--ink); border-radius: 2px;
+        box-shadow: 2px 2px 0 rgba(0, 0, 0, .5);
+        transition: transform .12s, background .12s, color .12s;
+    }
+    .band-social-link:hover { background: var(--red); color: #fff; transform: translateY(-1px); }
+    .profile-none { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+    .post-list { padding-left: 20px; margin: 0; }
 
     #panel-toggle {
         display: none; position: fixed; top: calc(var(--nav-h) + 12px); left: 10px; z-index: 1001;
@@ -122,10 +149,12 @@
 </div>
 
 <div id="info-panel">
-    <span id="close-panel" onclick="document.getElementById('info-panel').style.display='none';">✖</span>
-    <h3 id="panel-title">Детали</h3>
+    <div class="panel-head">
+        <h3 id="panel-title">Детали</h3>
+        <span id="close-panel" onclick="document.getElementById('info-panel').style.display='none';">✖</span>
+    </div>
     <span class="subtitle" id="panel-subtitle"></span>
-    <ul id="panel-content"></ul>
+    <div id="panel-content"></div>
 </div>
 
 <div id="mynetwork"></div>
@@ -138,6 +167,7 @@
     const visEdges = {{ edges_json | safe }};
     let nodeData = {{ node_metadata_json | safe }};
     let edgeData = {{ edge_metadata_json | safe }};
+    let bandInfo = {{ band_info_json | safe }};
     const netOptions = {{ options_json | safe }};
     let currentVersion = {{ version_json | safe }};
 
@@ -161,7 +191,7 @@
         if (items.length === 0) return "<li>Нет постов</li>";
         let html = "";
         items.forEach(function (item) {
-            html += "<li>📅 " + item.date;
+            html += "<li>" + item.date;
             if (item.note) html += " <i>(" + item.note + ")</i>";
             if (item.link) html += "<a href='" + item.link + "' target='_blank'>[Пост]</a>";
             html += "</li>";
@@ -169,12 +199,74 @@
         return html;
     }
 
+    // Логотип группы в шапке панели — вместо эмодзи, рядом с названием.
+    function setPanelTitle(band) {
+        const el = document.getElementById('panel-title');
+        el.innerHTML = "";
+        const info = bandInfo[band] || {};
+        if (info.logo) {
+            const img = document.createElement('img');
+            img.className = 'panel-title-logo';
+            img.src = info.logo;
+            img.alt = '';
+            img.referrerPolicy = 'no-referrer';
+            img.onerror = function () { this.remove(); };
+            el.appendChild(img);
+        }
+        el.appendChild(document.createTextNode(band));
+    }
+
+    // Профиль группы: описание + ссылки на соцсети. Строим через DOM
+    // (без innerHTML), чтобы данные из band_info.json не могли вставить разметку.
+    function buildProfile(band) {
+        const info = bandInfo[band] || {};
+        const frag = document.createDocumentFragment();
+
+        if (info.description) {
+            const p = document.createElement('p');
+            p.className = 'band-desc';
+            p.textContent = info.description;
+            frag.appendChild(p);
+        }
+        const social = info.social || {};
+        const names = Object.keys(social);
+        if (names.length) {
+            const wrap = document.createElement('div');
+            wrap.className = 'band-social';
+            names.forEach(function (name) {
+                const a = document.createElement('a');
+                a.className = 'band-social-link';
+                a.href = social[name];
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.textContent = name;
+                wrap.appendChild(a);
+            });
+            frag.appendChild(wrap);
+        } else if (!info.logo && !info.description) {
+            const p = document.createElement('p');
+            p.className = 'profile-none';
+            p.textContent = 'Профиль группы не заполнен (band_info.json).';
+            frag.appendChild(p);
+        }
+        return frag;
+    }
+
     function showNodeInfo(nodeId) {
         if (window.innerWidth <= 768) document.getElementById('left-panel').classList.remove('open');
         var items = nodeData[nodeId] || [];
-        document.getElementById('panel-title').innerText = "🎸 " + nodeId;
+        setPanelTitle(nodeId);
         document.getElementById('panel-subtitle').innerText = "Всего постов: " + items.length;
-        document.getElementById('panel-content').innerHTML = renderList(items);
+
+        const content = document.getElementById('panel-content');
+        content.innerHTML = "";
+        content.appendChild(buildProfile(nodeId));
+
+        const ul = document.createElement('ul');
+        ul.className = 'post-list';
+        ul.innerHTML = renderList(items);
+        content.appendChild(ul);
+
         document.getElementById('info-panel').style.display = 'block';
     }
 
@@ -187,7 +279,14 @@
 
         document.getElementById('panel-title').innerText = "🤝 " + edge.from + " + " + edge.to;
         document.getElementById('panel-subtitle').innerText = "Играли вместе: " + items.length + " раз(а)";
-        document.getElementById('panel-content').innerHTML = renderList(items);
+
+        const content = document.getElementById('panel-content');
+        content.innerHTML = "";
+        const ul = document.createElement('ul');
+        ul.className = 'post-list';
+        ul.innerHTML = renderList(items);
+        content.appendChild(ul);
+
         document.getElementById('info-panel').style.display = 'block';
     }
 
@@ -256,6 +355,7 @@
 
         nodeData = payload.node_metadata || {};
         edgeData = payload.edge_metadata || {};
+        bandInfo = payload.band_info || {};
         recomputeBands();
         renderBandList();         // с учётом текущего поискового фильтра
 

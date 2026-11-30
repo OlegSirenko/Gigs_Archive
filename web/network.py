@@ -11,6 +11,8 @@ Data sources
 * ``bands.json``         — canonical band name -> aliases.
 * ``manual_edges.json``  — hand-curated links between bands.
 * ``exclusions.json``    — posts where a given band must NOT be counted.
+* ``band_info.json``     — профиль группы (логотип + ссылки на соцсети),
+  показывается в панели при клике на круг.
 
 The result is a plain dict of vis-network ``nodes``/``edges`` plus the metadata
 used by the side panels. Rendering happens in ``templates/network.html`` (the
@@ -25,11 +27,13 @@ import json
 import os
 import re
 import sqlite3
+import sys
+import threading
 import time
 from collections import Counter, defaultdict
 from datetime import datetime
 
-from web.config import settings
+from web.config import STATIC_ROOT_DIR, settings
 
 try:
     import networkx as nx
@@ -48,6 +52,24 @@ NETWORK_DATA_DIR = os.environ.get("NETWORK_DATA_DIR", PROJECT_ROOT)
 BANDS_JSON = os.path.join(NETWORK_DATA_DIR, "bands.json")
 MANUAL_EDGES_JSON = os.path.join(NETWORK_DATA_DIR, "manual_edges.json")
 EXCLUSIONS_JSON = os.path.join(NETWORK_DATA_DIR, "exclusions.json")
+BAND_INFO_JSON = os.path.join(NETWORK_DATA_DIR, "band_info.json")
+
+# Кэш автоматически скачанных логотипов групп (аватарки из Instagram/Telegram).
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+from utils.social_logo import (  # noqa: E402  (нужен PROJECT_ROOT в sys.path)
+    candidate_urls, detect_ext, is_placeholder_logo, slug_for,
+)
+
+LOGOS_DIR = os.path.join(STATIC_ROOT_DIR, "img", "bands")
+LOGO_URL_PREFIX = "/static/img/bands"
+# Автоподгрузка логотипов из соцсетей при сборке графа (можно выключить
+# переменной окружения NETWORK_AUTO_LOGOS=0).
+AUTO_LOGOS = os.environ.get("NETWORK_AUTO_LOGOS", "1").lower() not in ("0", "false", "no", "")
+LOGO_RETRY_SECONDS = int(os.environ.get("NETWORK_LOGO_RETRY", "3600"))
+_LOGO_LOCK = threading.Lock()
+_LOGO_ACTIVE = set()        # группы, которые прямо сейчас качаются
+_LOGO_LAST_TRY = {}         # группа -> monotonic-время последней попытки
 
 # Публичный username канала-архива (для ссылок https://t.me/<name>/<id>).
 DEFAULT_USERNAME = settings.telegram_channel
@@ -134,6 +156,130 @@ def _load_exclusions():
     return exclusions
 
 
+def _load_band_info():
+    """Профиль группы для панели клика: логотип + ссылки на соцсети.
+
+    Формат ``band_info.json``::
+
+        {
+          "Le Fu": {
+            "logo": "https://.../logo.jpg",       # или /static/uploads/...
+            "social": {
+              "VK": "https://vk.com/lefu",
+              "Telegram": "https://t.me/lefu"
+            },
+            "description": "необязательно"
+          }
+        }
+
+    Ключи, начинающиеся с ``_`` (например ``_readme``), игнорируются —
+    удобно держать в файле подсказку по формату. Помимо самого файла
+    подмешивает уже скачанные логотипы из ``web_static/img/bands/``
+    (см. ``_schedule_logo_fetch``).
+    """
+    raw = _load_json(BAND_INFO_JSON, {})
+    info = {}
+    if not isinstance(raw, dict):
+        return info
+    for name, data in raw.items():
+        if not name or name.startswith("_") or not isinstance(data, dict):
+            continue
+        key = name.strip()
+        logo = str(data.get("logo") or "").strip()
+        # «рыбный» example.com из шаблона считаем незаполненным и подставляем
+        # уже скачанный локальный логотип, если он есть.
+        if is_placeholder_logo(logo):
+            logo = _cached_logo(key) or ""
+        social = data.get("social") or {}
+        entry = dict(data)
+        entry["logo"] = logo
+        entry["social"] = {str(k): str(v) for k, v in social.items() if v}
+        entry["description"] = str(data.get("description") or "").strip()
+        info[key] = entry
+    return info
+
+
+def _cached_logo(band: str):
+    """Публичный путь уже скачанного логотипа или None."""
+    slug = slug_for(band)
+    for ext in (".jpg", ".png", ".gif", ".webp"):
+        if os.path.isfile(os.path.join(LOGOS_DIR, slug + ext)):
+            return f"{LOGO_URL_PREFIX}/{slug}{ext}"
+    return None
+
+
+def _save_logo_file(data: bytes, slug: str) -> str:
+    os.makedirs(LOGOS_DIR, exist_ok=True)
+    for fn in os.listdir(LOGOS_DIR):
+        if fn.startswith(slug + "."):
+            try:
+                os.remove(os.path.join(LOGOS_DIR, fn))
+            except OSError:
+                pass
+    ext = detect_ext(data)
+    with open(os.path.join(LOGOS_DIR, slug + ext), "wb") as f:
+        f.write(data)
+    return f"{LOGO_URL_PREFIX}/{slug}{ext}"
+
+
+def _schedule_logo_fetch(band_info: dict) -> None:
+    """Запустить фоновую загрузку недостающих логотипов (не блокирует ответ).
+
+    Для групп с ссылками на соцсети, но без логотипа, качаем аватарку
+    (Instagram-профиль -> Telegram -> Instagram-пост) и кэшируем на диск.
+    После успеха сбрасываем кэш графа — на следующем запросе версия меняется,
+    и открытые страницы /network сами подтягивают логотип.
+    """
+    if not AUTO_LOGOS:
+        return
+    now = time.monotonic()
+    pending = []
+    for band, data in band_info.items():
+        if not isinstance(data, dict) or data.get("logo"):
+            continue
+        cands = candidate_urls(data)
+        if not cands:
+            continue
+        with _LOGO_LOCK:
+            if band in _LOGO_ACTIVE:
+                continue
+            if now - _LOGO_LAST_TRY.get(band, 0.0) < LOGO_RETRY_SECONDS:
+                continue
+        pending.append((band, cands, "|".join(cands)))
+    if not pending:
+        return
+    threading.Thread(target=_logo_worker, args=(pending[:5],), daemon=True).start()
+
+
+def _logo_worker(pending) -> None:
+    from utils.social_logo import fetch_logo
+    fetched_any = False
+    for band, cands, _key in pending:
+        with _LOGO_LOCK:
+            if band in _LOGO_ACTIVE:
+                continue
+            _LOGO_ACTIVE.add(band)
+        try:
+            logo = None
+            for url in cands:
+                logo = fetch_logo(url)
+                if logo:
+                    break
+            if logo:
+                path = _save_logo_file(logo.data, slug_for(band))
+                print(f"[network] логотип {band!r} <- {logo.image_url} -> {path}")
+                fetched_any = True
+        except Exception as exc:  # noqa: BLE001 - фоновый поток не должен падать
+            print(f"[network] логотип {band!r}: ошибка {exc!r}")
+        finally:
+            with _LOGO_LOCK:
+                _LOGO_ACTIVE.discard(band)
+                _LOGO_LAST_TRY[band] = time.monotonic()
+            time.sleep(1.0)  # вежливая пауза между запросами
+    if fetched_any:
+        _CACHE["data"] = None      # форсируем пересборку -> version меняется
+
+
 def strip_html(text):
     if not text:
         return ""
@@ -147,6 +293,7 @@ def _build_data():
     bands_dict = _load_bands()
     manual_edges = _load_manual_edges()
     exclusions = _load_exclusions()
+    band_info = _load_band_info()
 
     def is_excluded(band, chat_str, msg_str):
         for ch, mid in exclusions.get(band, ()):
@@ -339,12 +486,14 @@ def _build_data():
         "edges": edges,
         "node_metadata": dict(node_metadata),
         "edge_metadata": edge_metadata_json,
+        "band_info": band_info,
         "options": NET_OPTIONS,
         "stats": {
             "nodes": len(added_nodes),
             "edges": len(edges),
             "communities": n_communities,
             "exclusions": exclusion_hits,
+            "profiles": len(band_info),
         },
     }
 
@@ -368,7 +517,7 @@ def _signature() -> str:
             parts.append("nodb")
     except sqlite3.Error:
         parts.append("dberr")
-    for path in (BANDS_JSON, MANUAL_EDGES_JSON, EXCLUSIONS_JSON):
+    for path in (BANDS_JSON, MANUAL_EDGES_JSON, EXCLUSIONS_JSON, BAND_INFO_JSON):
         try:
             parts.append(str(os.path.getmtime(path)))
         except OSError:
@@ -380,7 +529,7 @@ def _content_version(data) -> str:
     """Короткий хеш содержимого графа. Клиент опрашивает его и обновляет
     картинку только когда узлы/связи реально изменились."""
     h = hashlib.md5()
-    for key in ("nodes", "edges"):
+    for key in ("nodes", "edges", "band_info"):
         h.update(json.dumps(data[key], sort_keys=True,
                             ensure_ascii=False).encode("utf-8"))
     return h.hexdigest()[:12]
@@ -398,8 +547,11 @@ def build_network_data(force=False):
     if (not force and _CACHE["data"] is not None
             and sig == _CACHE["sig"]
             and (now - _CACHE["ts"]) < CACHE_TTL):
-        return _CACHE["data"]
-    data = _build_data()
-    data["version"] = _content_version(data)
-    _CACHE.update(sig=sig, ts=now, data=data)
+        data = _CACHE["data"]
+    else:
+        data = _build_data()
+        data["version"] = _content_version(data)
+        _CACHE.update(sig=sig, ts=now, data=data)
+    # фоново докачиваем логотипы из соцсетей (не блокирует ответ)
+    _schedule_logo_fetch(data.get("band_info") or {})
     return data

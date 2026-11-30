@@ -366,6 +366,7 @@ def network_page(request: Request):
         edges_json=_json_for_script(data["edges"]),
         node_metadata_json=_json_for_script(data["node_metadata"]),
         edge_metadata_json=_json_for_script(data["edge_metadata"]),
+        band_info_json=_json_for_script(data.get("band_info", {})),
         options_json=_json_for_script(data["options"]),
         version_json=_json_for_script(data["version"]),
         net_stats=data["stats"],
@@ -395,6 +396,7 @@ def network_data():
         "edges": data["edges"],
         "node_metadata": data["node_metadata"],
         "edge_metadata": data["edge_metadata"],
+        "band_info": data.get("band_info", {}),
         "stats": data["stats"],
     }
 

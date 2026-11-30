@@ -695,7 +695,7 @@
       "Instagram": "https://www.instagram.com/destroyersminskpunkband",
       "VK": "https://vk.ru/destroyerschaosarmy"
     },
-    "logo": "/static/img/bands/the-destroyers.jpg"
+    "logo":"/static/img/bands/destroyers.jpg"
   },
   "YELLOW POWER": {
     "social": {
@@ -782,17 +782,11 @@
     },
     "logo": "/static/img/bands/band-d5551114e4.jpg"
   },
-  "Сᥲʍᥱц": {
+  "Самец": {
     "social": {
       "Instagram": "https://www.instagram.com/samecpostpunk"
     },
     "logo": "/static/img/bands/band-a42f6a93e7.jpg"
-  },
-  "Void Reaper": {
-    "social": {
-      "Instagram": "https://www.instagram.com/voidreaper666"
-    },
-    "logo": "/static/img/bands/void-reaper.jpg"
   },
   "CT": {
     "social": {

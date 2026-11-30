@@ -179,7 +179,7 @@
   "Эверест": [],
   "3-й регион": [],
   "4200": [],
-  "Самец": [],
+  "Самец": ["ВИА САМЕЦ", "SAMEC"],
   "BOTTOMLESS BOTTOM": [],
   "TYRANTS": [],
   "UZULDARUM": [],
@@ -211,7 +211,7 @@
   "GDEGREMIT": [],
   "СИНДИКАТ СЕЛЯВИ": [], 
   "АСФИКСИЯ": [],
-  "Сын Отца": ["Алешка Красаучик"],
+  "Сын Отца": ["Алешка Красаучик", "Алексей Каминский"],
   "Please, Rewind!":["Please Rewind", "Please, Rewind"],
   "solomawolosy": ["solomavolosy", "solomawolosy__"]
 }

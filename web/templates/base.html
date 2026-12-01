@@ -18,6 +18,26 @@
   <meta property="og:description" content="{% block og_description %}{{ site_description }}{% endblock %}">
   {% if canonical_url %}<meta property="og:url" content="{{ canonical_url }}">{% endif %}
   {% if site_url %}<meta property="og:image" content="{{ site_url }}/static/img/logo.jpg">{% endif %}
+  <!-- ===== Schema.org: заставляет Google показать "GigsArchive" вместо "Domain.by" ===== -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "{{ site_name }}",
+      "alternateName": "Gigs Archive",
+      "url": "{{ (site_url or 'https://gigsarchive.at.by').rstrip('/') }}/"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "{{ site_name }}",
+      "url": "{{ (site_url or 'https://gigsarchive.at.by').rstrip('/') }}/",
+      "logo": "{{ (site_url or 'https://gigsarchive.at.by').rstrip('/') }}/static/img/logo.jpg"
+    }
+    </script>
+    <!-- ================================================================================ -->
   {% endblock %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

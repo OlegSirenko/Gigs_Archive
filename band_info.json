@@ -1,5 +1,5 @@
 {
-  "_readme": "Профиль группы для панели на /network (клик по кругу). Формат: \"Название группы (точно как в bands.json)\": { \"logo\": \"URL или /static/uploads/...\", \"social\": { \"VK\": \"https://...\", \"Telegram\": \"https://...\", \"Bandcamp\": \"https://...\", \"Instagram\": \"https://...\" }, \"description\": \"короткое описание (необязательно)\" }. Ключи, начинающиеся с \" \", игнорируются сервером. Файл перечитывается автоматически при обновлении графа.",
+  "readme": "Профиль группы для панели на /network (клик по кругу). Формат: \"Название группы (точно как в bands.json)\": { \"logo\": \"URL или /static/uploads/...\", \"social\": { \"VK\": \"https://...\", \"Telegram\": \"https://...\", \"Bandcamp\": \"https://...\", \"Instagram\": \"https://...\" }, \"description\": \"короткое описание (необязательно)\" }. Ключи, начинающиеся с \" \", игнорируются сервером. Файл перечитывается автоматически при обновлении графа.",
   "ODDMARE": {
     "social": {
       "Instagram": "https://www.instagram.com/oddmare_band/",
@@ -566,13 +566,6 @@
     },
     "logo": "/static/img/bands/band-171a1548fa.jpg"
   },
-  "Vihilija": {
-    "social": {
-      "Telegram": "https://t.me/Vihilija",
-      "Instagram": "https://www.instagram.com/vihilija_official"
-    },
-    "logo": "/static/img/bands/vihilija.jpg"
-  },
   "Weed & Dolphins": {
     "social": {
       "Telegram": "https://t.me/weedndolphins"
@@ -649,17 +642,190 @@
     },
     "logo": "/static/img/bands/whiteweek.jpg"
   },
-  "OWLHIVE": {
-    "social": {
-      "Telegram": "https://t.me/owlhive"
-    },
-    "logo": "/static/img/bands/owlhive.jpg"
-  },
   "SO LATE TO STAY": {
     "social": {
       "Instagram": "https://www.instagram.com/solatetostay"
     },
     "logo": "/static/img/bands/so-late-to-stay.jpg"
+  },
+  "DREAMLESS": {
+    "social": {
+      "Instagram": "https://www.instagram.com/dreamlessbandofficial",
+      "VK": "https://vk.ru/club14472004"
+    },
+    "logo": "/static/img/bands/dreamless.jpg"
+  },
+  "Destroyers": {
+    "social": {
+      "Instagram": "https://www.instagram.com/destroyersminskpunkband",
+      "VK": "https://vk.ru/destroyerschaosarmy"
+    },
+    "logo": "/static/img/bands/destroyers.jpg"
+  },
+  "Yellow Power": {
+    "social": {
+      "Instagram": "https://www.instagram.com/yellowpowerofficial",
+      "VK": "https://vk.ru/yellowpower",
+      "Bandcamp": "https://yellowpower.bandcamp.com/"
+    },
+    "logo": "/static/img/bands/yellow-power.jpg"
+  },
+  "Perfect Life": {
+    "social": {
+      "Instagram": "https://www.instagram.com/perfectlife_band"
+    },
+    "logo": "/static/img/bands/perfect-life.jpg"
+  },
+  "ALCYONA": {
+    "social": {
+      "Instagram": "https://www.instagram.com/alcyonaband"
+    },
+    "logo": "/static/img/bands/band-alcyona.jpg"
+  },
+  "Forstorelse": {
+    "social": {
+      "Instagram": "https://www.instagram.com/forstorelse.band"
+    },
+    "logo": "/static/img/bands/f-rst-relse.jpg"
+  },
+  "Тараканий бог": {
+    "social": {
+      "Instagram": "https://www.instagram.com/filin_mpk"
+    },
+    "logo": "/static/img/bands/band-adac395a16.jpg"
+  },
+  "LOOTED TEMPLE": {
+    "social": {
+      "Instagram": "https://www.instagram.com/lootedtemple"
+    },
+    "logo": "/static/img/bands/looted-temple.jpg"
+  },
+  "Самец": {
+    "social": {
+      "Instagram": "https://www.instagram.com/samecpostpunk"
+    },
+    "logo": "/static/img/bands/band-a42f6a93e7.jpg"
+  },
+  "SAMURAISE": {
+    "social": {
+      "Instagram": "https://www.instagram.com/samuraise2077"
+    },
+    "logo": "/static/img/bands/samuraise.jpg"
+  },
+  "The Ranks": {
+    "social": {
+      "Instagram": "https://www.instagram.com/the.ranks"
+    },
+    "logo": "/static/img/bands/the-ranks.jpg"
+  },
+  "LUCRETIA": {
+    "social": {
+      "Instagram": "https://www.instagram.com/lucretia_artmetal_"
+    },
+    "logo": "/static/img/bands/lucretia.jpg"
+  },
+  "Dendrobium": {
+    "social": {
+      "Instagram": "https://www.instagram.com/dendrobium_core"
+    },
+    "logo": "/static/img/bands/dendrobium.jpg"
+  },
+  "RECREMATE": {
+    "social": {
+      "Instagram": "https://www.instagram.com/recremate"
+    },
+    "logo": "/static/img/bands/recremate.jpg"
+  },
+  "Санитарный Отстрел": {
+    "social": {
+      "Instagram": "https://www.instagram.com/sanitarnii_otstrel"
+    },
+    "logo": "/static/img/bands/band-440e5fc89e.jpg"
+  },
+  "GHOST LIGHT UNICORNS": {
+    "social": {
+      "Instagram": "https://www.instagram.com/glunicorns"
+    },
+    "logo": "/static/img/bands/ghost-light-unicorns.jpg"
+  },
+  "Avian Lung": {
+    "social": {
+      "Instagram": "https://www.instagram.com/avian.lung"
+    },
+    "logo": "/static/img/bands/avian-lung.jpg"
+  },
+  "Soltvind": {
+    "social": {
+      "Instagram": "https://www.instagram.com/soltvind"
+    },
+    "logo": "/static/img/bands/soltvind.jpg"
+  },
+  "Le Fu": {
+    "social": {
+      "Instagram": "https://www.instagram.com/le_fu_band"
+    },
+    "logo": "/static/img/bands/le-fu.jpg"
+  },
+  "AERIS": {
+    "social": {
+      "Instagram": "https://www.instagram.com/aeris.vibe"
+    },
+    "logo": "/static/img/bands/aeris.jpg"
+  },
+  "O'SCALE": {
+    "social": {
+      "Instagram": "https://www.instagram.com/oscale.by"
+    },
+    "logo": "/static/img/bands/o-scale.jpg"
+  },
+  "Lightmyfire Orchestra Service": {
+    "social": {
+      "Instagram": "https://www.instagram.com/lightmyfireorchestra"
+    },
+    "logo": "/static/img/bands/lightmyfire-orchestra-service.jpg"
+  },
+  "METADOR": {
+    "social": {
+      "Instagram": "https://www.instagram.com/matador.heavymetal"
+    },
+    "logo": "/static/img/bands/matador.jpg"
+  },
+  "Local Saint": {
+    "social": {
+      "Instagram": "https://www.instagram.com/localsaintband"
+    },
+    "logo": "/static/img/bands/local-saint.jpg"
+  },
+  "Прощай привычка": {
+    "social": {
+      "Instagram": "https://www.instagram.com/proshchaiprivychka"
+    },
+    "logo": "/static/img/bands/band-d256b747d8.jpg"
+  },
+  "Garden Cats": {
+    "social": {
+      "Instagram": "https://www.instagram.com/gardencatsband/"
+    },
+    "logo": "/static/img/bands/garden_cats.jpg"
+  },
+  "Mashin' gun": {
+    "social": {
+      "Instagram": "https://www.instagram.com/marumi.music/"
+    },
+    "logo": "/static/img/bands/mashin_gun.jpg"
+  },
+  "Vihilija": {
+    "social": {
+      "Telegram": "https://t.me/Vihilija",
+      "Instagram": "https://www.instagram.com/vihilija_official"
+    },
+    "logo": "/static/img/bands/vihilija.jpg"
+  },
+  "OWLHIVE": {
+    "social": {
+      "Telegram": "https://t.me/owlhive"
+    },
+    "logo": "/static/img/bands/owlhive.jpg"
   },
   "Inthuul": {
     "social": {
@@ -683,28 +849,6 @@
     },
     "logo": "/static/img/bands/faff.jpg"
   },
-  "DREAMLESS": {
-    "social": {
-      "Instagram": "https://www.instagram.com/dreamlessbandofficial",
-      "VK": "https://vk.ru/club14472004"
-    },
-    "logo": "/static/img/bands/dreamless.jpg"
-  },
-  "Destroyers": {
-    "social": {
-      "Instagram": "https://www.instagram.com/destroyersminskpunkband",
-      "VK": "https://vk.ru/destroyerschaosarmy"
-    },
-    "logo":"/static/img/bands/destroyers.jpg"
-  },
-  "YELLOW POWER": {
-    "social": {
-      "Instagram": "https://www.instagram.com/yellowpowerofficial",
-      "VK": "https://vk.ru/yellowpower",
-      "Bandcamp": "https://yellowpower.bandcamp.com/"
-    },
-    "logo": "/static/img/bands/yellow-power.jpg"
-  },
   "CLUSTER MINE": {
     "social": {
       "Instagram": "https://www.instagram.com/clustermine_bh",
@@ -727,41 +871,11 @@
     },
     "logo": "/static/img/bands/zynk.jpg"
   },
-  "Perfect Life": {
-    "social": {
-      "Instagram": "https://www.instagram.com/perfectlife_band"
-    },
-    "logo": "/static/img/bands/perfect-life.jpg"
-  },
-  "Band Alcyona": {
-    "social": {
-      "Instagram": "https://www.instagram.com/alcyonaband"
-    },
-    "logo": "/static/img/bands/band-alcyona.jpg"
-  },
-  "Förstörelse": {
-    "social": {
-      "Instagram": "https://www.instagram.com/forstorelse.band"
-    },
-    "logo": "/static/img/bands/f-rst-relse.jpg"
-  },
   "accidental point": {
     "social": {
       "Instagram": "https://www.instagram.com/accidentalpoint"
     },
     "logo": "/static/img/bands/accidental-point.jpg"
-  },
-  "Тараканий бог": {
-    "social": {
-      "Instagram": "https://www.instagram.com/filin_mpk"
-    },
-    "logo": "/static/img/bands/band-adac395a16.jpg"
-  },
-  "Looted Temple": {
-    "social": {
-      "Instagram": "https://www.instagram.com/lootedtemple"
-    },
-    "logo": "/static/img/bands/looted-temple.jpg"
   },
   "Bugurt": {
     "social": {
@@ -782,59 +896,11 @@
     },
     "logo": "/static/img/bands/band-d5551114e4.jpg"
   },
-  "Самец": {
-    "social": {
-      "Instagram": "https://www.instagram.com/samecpostpunk"
-    },
-    "logo": "/static/img/bands/band-a42f6a93e7.jpg"
-  },
   "CT": {
     "social": {
       "Instagram": "https://www.instagram.com/circletrippingly"
     },
     "logo": "/static/img/bands/ct.jpg"
-  },
-  "SAMURAISE": {
-    "social": {
-      "Instagram": "https://www.instagram.com/samuraise2077"
-    },
-    "logo": "/static/img/bands/samuraise.jpg"
-  },
-  "The Ranks": {
-    "social": {
-      "Instagram": "https://www.instagram.com/the.ranks"
-    },
-    "logo": "/static/img/bands/the-ranks.jpg"
-  },
-  "Lucretia": {
-    "social": {
-      "Instagram": "https://www.instagram.com/lucretia_artmetal_"
-    },
-    "logo": "/static/img/bands/lucretia.jpg"
-  },
-  "dendrobium": {
-    "social": {
-      "Instagram": "https://www.instagram.com/dendrobium_core"
-    },
-    "logo": "/static/img/bands/dendrobium.jpg"
-  },
-  "Recremate": {
-    "social": {
-      "Instagram": "https://www.instagram.com/recremate"
-    },
-    "logo": "/static/img/bands/recremate.jpg"
-  },
-  "санитарный отстрел": {
-    "social": {
-      "Instagram": "https://www.instagram.com/sanitarnii_otstrel"
-    },
-    "logo": "/static/img/bands/band-440e5fc89e.jpg"
-  },
-  "Ghost Light Unicorns": {
-    "social": {
-      "Instagram": "https://www.instagram.com/glunicorns"
-    },
-    "logo": "/static/img/bands/ghost-light-unicorns.jpg"
   },
   "Obscured will": {
     "social": {
@@ -848,12 +914,6 @@
     },
     "logo": "/static/img/bands/negative-zero.jpg"
   },
-  "Avian Lung": {
-    "social": {
-      "Instagram": "https://www.instagram.com/avian.lung"
-    },
-    "logo": "/static/img/bands/avian-lung.jpg"
-  },
   "sᴀᴠᴀɢᴇ ᴛᴡɪɢs": {
     "social": {
       "Instagram": "https://www.instagram.com/woltermitti"
@@ -866,53 +926,17 @@
     },
     "logo": "/static/img/bands/band-792a5a14df.jpg"
   },
-  "Soltvind": {
-    "social": {
-      "Instagram": "https://www.instagram.com/soltvind"
-    },
-    "logo": "/static/img/bands/soltvind.jpg"
-  },
-  "Le Fu": {
-    "social": {
-      "Instagram": "https://www.instagram.com/le_fu_band"
-    },
-    "logo": "/static/img/bands/le-fu.jpg"
-  },
-  "Aeris": {
-    "social": {
-      "Instagram": "https://www.instagram.com/aeris.vibe"
-    },
-    "logo": "/static/img/bands/aeris.jpg"
-  },
-  "o'scale": {
-    "social": {
-      "Instagram": "https://www.instagram.com/oscale.by"
-    },
-    "logo": "/static/img/bands/o-scale.jpg"
-  },
   "RÖT": {
     "social": {
       "Instagram": "https://www.instagram.com/rot_gang"
     },
     "logo": "/static/img/bands/r-t.jpg"
   },
-  "Lightmyfire Orchestra Service": {
-    "social": {
-      "Instagram": "https://www.instagram.com/lightmyfireorchestra"
-    },
-    "logo": "/static/img/bands/lightmyfire-orchestra-service.jpg"
-  },
   "Магистраль 101": {
     "social": {
       "Instagram": "https://www.instagram.com/magistral101"
     },
     "logo": "/static/img/bands/101.jpg"
-  },
-  "MATADOR": {
-    "social": {
-      "Instagram": "https://www.instagram.com/matador.heavymetal"
-    },
-    "logo": "/static/img/bands/matador.jpg"
   },
   "The Bright Insight": {
     "social": {
@@ -926,22 +950,10 @@
     },
     "logo": "/static/img/bands/band-47794024cb.jpg"
   },
-  "local saint": {
-    "social": {
-      "Instagram": "https://www.instagram.com/localsaintband"
-    },
-    "logo": "/static/img/bands/local-saint.jpg"
-  },
   "Perceptronic": {
     "social": {
       "Instagram": "https://www.instagram.com/perceptronic"
     },
     "logo": "/static/img/bands/perceptronic.jpg"
-  },
-  "Прощай привычка": {
-    "social": {
-      "Instagram": "https://www.instagram.com/proshchaiprivychka"
-    },
-    "logo": "/static/img/bands/band-d256b747d8.jpg"
   }
 }

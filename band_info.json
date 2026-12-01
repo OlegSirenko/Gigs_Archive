@@ -955,5 +955,10 @@
       "Instagram": "https://www.instagram.com/perceptronic"
     },
     "logo": "/static/img/bands/perceptronic.jpg"
+  },
+  "CARDINALIAS":{
+    "social":{
+      "Instagram":"https://www.instagram.com/cardinalias_/"
+    }
   }
 }

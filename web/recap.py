@@ -147,7 +147,7 @@ def _community_growth() -> dict:
     start = int(getattr(settings, "community_start_subscribers", 158))
     now_count = _channel_subscribers()
     if now_count is None:
-        now_count = int(getattr(settings, "community_now_subscribers", 370))
+        now_count = int(getattr(settings, "community_now_subscribers", 371))
     delta = max(now_count - start, 0)
     pct = round(delta / start * 100) if start else 0
     return {

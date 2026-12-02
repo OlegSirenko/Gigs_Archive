@@ -153,6 +153,15 @@ class WebSettings:
         self.site_url = os.environ.get("SITE_URL", "").rstrip("/")
         # Public Telegram channel username (links are built as https://t.me/<name>)
         self.telegram_channel = os.environ.get("TELEGRAM_CHANNEL", "GigsArchive")
+
+        # --- Community growth (shown on /recap) ---
+        # Where the Telegram audience started and where it is now. ``start`` is
+        # a fixed historical fact; ``now`` is only a fallback — when the Bot API
+        # is reachable the live channel member count (getChatMemberCount) wins.
+        self.community_start_subscribers = int(
+            os.environ.get("COMMUNITY_START_SUBSCRIBERS", "158"))
+        self.community_now_subscribers = int(
+            os.environ.get("COMMUNITY_NOW_SUBSCRIBERS", "370"))
         # Public repo with the source code of the bot + website (link in the
         # footer). Set SOURCE_REPO_URL="" to hide the link entirely.
         self.source_repo_url = os.environ.get(

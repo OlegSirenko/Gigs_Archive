@@ -45,6 +45,11 @@ REASON_LABELS = {
 _CACHE = {}          # year -> (ts, data)
 CACHE_TTL = int(os.environ.get("RECAP_CACHE_SECONDS", "300"))
 
+# Live subscriber count is fetched from the Bot API (getChatMemberCount) and
+# cached separately — it changes slowly and the call must not run per-request.
+_SUBS_CACHE = {"ts": 0.0, "value": None}   # value: int | None (None = unknown)
+SUBS_TTL = int(os.environ.get("RECAP_SUBSCRIBERS_TTL", "3600"))
+
 _BANDS_JSON = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bands.json")
 
@@ -105,6 +110,51 @@ def _poster_ref(row: sqlite3.Row | dict, bands: dict) -> dict:
         "title": title,
         "date": date_label,
         "image": f"/api/poster-image/{pid}" if row["photo_file_id"] else None,
+    }
+
+
+def _channel_subscribers() -> int | None:
+    """Live subscriber count of the Telegram channel via the Bot API.
+
+    Cached for ``SUBS_TTL`` seconds. Returns ``None`` when the API is
+    unreachable (no token / bot not in the channel / network error) so callers
+    can fall back to the configured value in :mod:`web.config`.
+    """
+    now = time.monotonic()
+    if _SUBS_CACHE["value"] is not None and (now - _SUBS_CACHE["ts"]) < SUBS_TTL:
+        return _SUBS_CACHE["value"]
+    token = getattr(settings, "bot_token", "") or ""
+    channel = (getattr(settings, "telegram_channel", "") or "").lstrip("@")
+    if not token or not channel:
+        return _SUBS_CACHE["value"]
+    try:
+        import urllib.parse
+        import urllib.request
+        url = ("https://api.telegram.org/bot" + token + "/getChatMemberCount?"
+               + urllib.parse.urlencode({"chat_id": "@" + channel}))
+        with urllib.request.urlopen(url, timeout=4) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        if payload.get("ok") and isinstance(payload.get("result"), int):
+            _SUBS_CACHE.update(ts=now, value=payload["result"])
+            return _SUBS_CACHE["value"]
+    except Exception:  # noqa: BLE001 — recap must render even offline
+        pass
+    return _SUBS_CACHE["value"]
+
+
+def _community_growth() -> dict:
+    """Subscriber growth of the community (start vs. now)."""
+    start = int(getattr(settings, "community_start_subscribers", 158))
+    now_count = _channel_subscribers()
+    if now_count is None:
+        now_count = int(getattr(settings, "community_now_subscribers", 370))
+    delta = max(now_count - start, 0)
+    pct = round(delta / start * 100) if start else 0
+    return {
+        "subscribers_start": start,
+        "subscribers_now": now_count,
+        "subscribers_delta": delta,
+        "subscribers_pct": pct,
     }
 
 
@@ -288,6 +338,7 @@ def _stats_for_year(year: int) -> dict:
         "last_event": last_event,
         "mosaic": mosaic,
         "network": net,
+        "community": _community_growth(),
     }
 
 

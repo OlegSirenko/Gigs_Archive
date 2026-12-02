@@ -65,7 +65,8 @@
     <div class="panel-inner reveal">
       <p class="panel-label">Всего сохранено</p>
       <p class="mega-number count" data-to="{{ recap.totals.approved }}">0</p>
-      <p class="panel-sub">афиш прошли модерацию и попали в архив за {{ recap.year }} год.</p>
+      <p class="panel-sub">{{ recap.totals.approved }} раза мы ломали голову как оригинально описать событие... </p>
+      <p class="panel-sub">{{ recap.totals.approved }} афиш прошли модерацию и попали в архив за {{ recap.year }} год.</p>
     </div>
   </section>
 
@@ -94,18 +95,13 @@
       <div class="roast reveal">
         <p class="roast-title"><span class="roast-emoji"></span> Разбор отказов</p>
         <p class="roast-line">
-          Отказ — тоже искусство: <b>{{ recap.totals.declined }}</b> афиш улетели в корзину,
-          и <b>{{ recap.moderation.top_decliner.count }}</b> из них — рукой
-          <b>@{{ recap.moderation.top_decliner.name }}</b>.{% if recap.moderation.self_declined %}
-          В том числе <b>{{ recap.moderation.self_declined }}</b> — <i>своих же</i>. Себя не пожалел.{% endif %}
+          Отказ — вообще-то, тоже искусство: 
+            <br> <b>{{ recap.totals.declined }}</b> афиш улетели обратно,
+            и <b>{{ recap.moderation.top_decliner.count }}</b> из них — рукой
+            <b>@{{ recap.moderation.top_decliner.name }}</b>.
+            <br>{% if recap.moderation.self_declined %}
+            В том числе <b>{{ recap.moderation.self_declined }}</b> — <i>своих же</i>. Себя не жалеем.{% endif %}
         </p>
-        {% if recap.moderation.reasons %}
-        <ul class="roast-reasons">
-          {% for r in recap.moderation.reasons %}
-          <li><span class="roast-count">{{ r.count }}</span> {{ r.label }}</li>
-          {% endfor %}
-        </ul>
-        {% endif %}
       </div>
       {% endif %}
     </div>
@@ -178,16 +174,47 @@
     </div>
   </section>
 
-  <!-- 7. СООБЩЕСТВО -->
+  <!-- 7. СООБЩЕСТВО — сколько нас -->
   <section class="panel panel-community" data-title="Сообщество">
     <div class="panel-inner reveal">
       <p class="panel-label">Сообщество</p>
       <p class="huge-line"><em class="count" data-to="{{ recap.totals.contributors }}">0</em> человек присылали афиши.</p>
-      <p class="panel-sub">На сайте ваши посты посмотрели
-        <b class="count" data-to="{{ recap.totals.views }}">0</b> раз
-        <span class="views-note">(просмотры на сайте)</span>.
-        В графе сцены — <b>{{ recap.network.nodes }}</b> групп и
-        <b>{{ recap.network.edges }}</b> связей{% if recap.network.communities %}, а тусовок — <b>{{ recap.network.communities }}</b>{% endif %}.</p>
+      {% if recap.community %}
+      <p class="huge-line">Выросли с <em class="count" data-to="{{ recap.community.subscribers_start }}">0</em>
+        до <em class="count" data-to="{{ recap.community.subscribers_now }}">0</em> подписчиков.</p>
+      <p class="panel-sub"><b>+<span class="count" data-to="{{ recap.community.subscribers_delta }}">0</span></b>
+        человек за год — это <b>+{{ recap.community.subscribers_pct }}%</b>.</p>
+      <figure class="growth-plot">
+        <img src="/static/img/recap/plot.png"
+             alt="Рост аудитории за год"
+             loading="lazy"
+             onerror="this.closest('.growth-plot').style.display='none'">
+      </figure>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- 7b. CO-OCCURRENCE — инновация года -->
+  <section class="panel panel-network" data-title="Co-occurrence">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Инновация года</p>
+      <h2 class="panel-head">Co-occurrence локальных <em>гигов</em></h2>
+      <p class="panel-sub">Мы посчитали, кто с кем играет на одной афише,
+        — и собрали граф сцены: группы, что держатся вместе.</p>
+      <a class="net-preview" href="/network"
+         aria-label="Открыть интерактивный граф сцены"
+         title="Открыть интерактивный граф →">
+        <img src="/static/img/recap/network.png"
+             alt="Граф сцены: группы и совместные концерты"
+             loading="lazy"
+             onerror="this.closest('.net-preview').style.display='none'">
+      </a>
+      <ul class="hook-stats">
+        <li><b class="count" data-to="{{ recap.network.nodes }}">0</b><span>групп</span></li>
+        <li><b class="count" data-to="{{ recap.network.edges }}">0</b><span>связей</span></li>
+        {% if recap.network.communities %}<li><b class="count" data-to="{{ recap.network.communities }}">0</b><span>тусовок</span></li>{% endif %}
+      </ul>
+      <p class="panel-sub"><a class="recap-link" href="/network">Открыть граф сцены →</a></p>
     </div>
   </section>
 

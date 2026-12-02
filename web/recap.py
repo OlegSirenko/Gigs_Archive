@@ -1,0 +1,318 @@
+"""Year-in-review («Итоги года») aggregates for the public site.
+
+Non-personalised: every number here is COMMUNITY-level and computed from the
+read-only bot DB (``gigs_archive.db``: tables ``posters`` / ``users``) plus the
+web mirror (``posters_web.db``: ``web_posters.is_cancelled``). Nothing is tied
+to an individual visitor — the page is identical for everyone, so it can be
+published as an article / shareable page.
+
+Rendered by ``templates/recap.html`` via ``GET /recap`` (routes/public.py).
+
+Band mentions reuse the SAME matcher as the /network graph (``web.network``:
+``bands.json`` aliases + word-boundary regex + ``strip_html``), so the
+"groups of the year" ranking is consistent with the graph.
+"""
+
+import html as html_mod
+import json
+import os
+import re
+import sqlite3
+import time
+from collections import Counter
+
+from web.config import settings
+
+# ---------------------------------------------------------------------------
+# Labels
+# ---------------------------------------------------------------------------
+MONTHS_FULL = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+               "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"]
+MONTHS_SHORT = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн",
+                "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"]
+
+# Human labels for poster.decline_reason values (from the bot DB).
+REASON_LABELS = {
+    "duplicate": "Уже было",
+    "low_quality": "Качество «снято на тапок»",
+    "inappropriate": "Не по правилам",
+    "missing_details": "Мало данных",
+    "wrong_date": "Дата уехала",
+    "custom": "Личное мнение модератора",
+}
+
+# Simple in-memory cache (one entry per year); cheap to rebuild.
+_CACHE = {}          # year -> (ts, data)
+CACHE_TTL = int(os.environ.get("RECAP_CACHE_SECONDS", "300"))
+
+_BANDS_JSON = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bands.json")
+
+# Band NAMES that must not appear in the recap (e.g. a band banned from the
+# channel). Only the band-name ranking and the «групп упомянуто» counter skip
+# them — their EVENTS still stay everywhere (mosaic, first/last, cards).
+# Case-insensitive; values are canonical names from bands.json.
+HIDDEN_BANDS = {"old batur"}
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+def _load_bands() -> dict:
+    try:
+        with open(_BANDS_JSON, encoding="utf-8") as f:
+            raw = json.load(f)
+        return {k.strip(): [a.strip() for a in v if a.strip()]
+                for k, v in raw.items()
+                if k.strip() and k.strip().lower() not in HIDDEN_BANDS}
+    except (OSError, ValueError):
+        return {}
+
+
+def _strip_html(text: str | None) -> str:
+    if not text:
+        return ""
+    return html_mod.unescape(re.sub(r"<[^>]+>", " ", text))
+
+
+def _row_year(value: str | None) -> int | None:
+    """First 4 chars of an ISO timestamp as int, or None."""
+    if not value:
+        return None
+    try:
+        return int(str(value)[:4])
+    except ValueError:
+        return None
+
+
+def _poster_ref(row: sqlite3.Row | dict, bands: dict) -> dict:
+    """Small JSON-friendly poster reference for cards / mosaic."""
+    pid = row["id"]
+    title = (row["caption"] or "").splitlines()
+    title = next((t.strip() for t in title if t.strip()), "Событие")[:120]
+    title = _strip_html(title)
+    date = row["event_date"]
+    date_label = ""
+    if date:
+        try:
+            from datetime import datetime
+            dt = datetime.strptime(str(date)[:10], "%Y-%m-%d")
+            date_label = f"{dt.day:02d}.{dt.month:02d}.{dt.year}"
+        except ValueError:
+            date_label = str(date)[:10]
+    return {
+        "id": pid,
+        "title": title,
+        "date": date_label,
+        "image": f"/api/poster-image/{pid}" if row["photo_file_id"] else None,
+    }
+
+
+def _available_years(conn: sqlite3.Connection) -> list[int]:
+    years = set()
+    for (ev, ca) in conn.execute(
+        "SELECT event_date, created_at FROM posters WHERE status='APPROVED'"
+    ):
+        y = _row_year(ev) or _row_year(ca)
+        if y:
+            years.add(y)
+    return sorted(years)
+
+
+def _stats_for_year(year: int) -> dict:
+    db = settings.database_path
+    bands = _load_bands()
+
+    with sqlite3.connect(db) as conn:
+        conn.row_factory = sqlite3.Row
+
+        def in_year(col_sql):
+            return (f"strftime('%Y', COALESCE({col_sql}, created_at)) = ?")
+
+        approved = conn.execute(
+            f"SELECT * FROM posters WHERE status='APPROVED' AND {in_year('event_date')}",
+            (str(year),),
+        ).fetchall()
+        # Declined posters + WHO declined WHOSE poster (for the roast block).
+        declined_rows = conn.execute(
+            "SELECT p.id, p.user_id, p.moderated_by, p.decline_reason,"
+            "       u.username AS author, m.username AS mod"
+            "  FROM posters p"
+            "  LEFT JOIN users u ON u.telegram_id = p.user_id"
+            "  LEFT JOIN users m ON m.telegram_id = p.moderated_by"
+            " WHERE p.status='DECLINED'"
+            "   AND strftime('%Y', COALESCE(p.event_date, p.created_at)) = ?",
+            (str(year),),
+        ).fetchall()
+        declined = len(declined_rows)
+        # NOTE: PENDING is deliberately NOT counted here — the recap is a
+        # public, shareable page and must never surface the moderation queue.
+
+        # --- monthly distribution (by event_date) ---
+        month_counts = [0] * 12
+        day_counter = Counter()
+        for r in approved:
+            ev = r["event_date"]
+            if not ev:
+                continue
+            m = int(str(ev)[5:7])
+            month_counts[m - 1] += 1
+            day_counter[str(ev)[:10]] += 1
+
+        # --- contributors (distinct submitters of approved events) ---
+        contributors = len({r["user_id"] for r in approved})
+
+        # --- views ---
+        total_views = sum((r["view_count"] or 0) for r in approved)
+
+        # --- band mentions (same matcher as /network) ---
+        band_counts = Counter()
+        for r in approved:
+            clean = _strip_html(r["caption"])
+            if not clean:
+                continue
+            for canon, aliases in bands.items():
+                for term in [canon] + aliases:
+                    if term and re.search(
+                        r"(?<![\w])" + re.escape(term) + r"(?![\w])",
+                        clean, re.IGNORECASE,
+                    ):
+                        band_counts[canon] += 1
+                        break
+
+        # --- first / last / most-viewed event ---
+        dated = [r for r in approved if r["event_date"]]
+        dated.sort(key=lambda r: str(r["event_date"]))
+        first_event = _poster_ref(dated[0], bands) if dated else None
+        last_event = _poster_ref(dated[-1], bands) if dated else None
+
+        most_viewed_row = max(approved, key=lambda r: (r["view_count"] or 0),
+                              default=None)
+        most_viewed = None
+        if most_viewed_row and (most_viewed_row["view_count"] or 0) > 0:
+            most_viewed = _poster_ref(most_viewed_row, bands)
+            most_viewed["views"] = most_viewed_row["view_count"] or 0
+
+        # --- mosaic: newest 12 approved events with a picture ---
+        mosaic_rows = sorted(
+            [r for r in approved if r["photo_file_id"]],
+            key=lambda r: str(r["event_date"] or r["created_at"] or ""),
+            reverse=True,
+        )[:12]
+        mosaic = [_poster_ref(r, bands) for r in mosaic_rows]
+
+        # --- moderation roast (who declined whom, and why) ---
+        decline_by = Counter(r["mod"] for r in declined_rows if r["mod"])
+        decline_reasons = Counter(r["decline_reason"] for r in declined_rows)
+        self_declined = sum(1 for r in declined_rows
+                            if r["user_id"] and r["user_id"] == r["moderated_by"])
+        top_decliner = decline_by.most_common(1)
+
+    # --- cancelled events (web mirror) ---
+    cancelled = 0
+    wdb = settings.web_database_path
+    if os.path.isfile(wdb):
+        try:
+            approved_ids = {r["id"] for r in approved}
+            with sqlite3.connect(wdb) as wconn:
+                for (pid,) in wconn.execute(
+                    "SELECT id FROM web_posters WHERE COALESCE(is_cancelled,0)=1"
+                ):
+                    if pid in approved_ids:
+                        cancelled += 1
+        except sqlite3.Error:
+            pass
+
+    # --- top bands with logos: band_info.json first (explicit logo path),
+    #     then the auto-downloaded avatar cache from the /network graph. ---
+    top_bands = []
+    try:
+        from web.network import _cached_logo, _load_band_info
+        band_info = _load_band_info()
+    except Exception:
+        _cached_logo = lambda _b: None     # noqa: E731
+        band_info = {}
+    for name, count in band_counts.most_common(12):
+        logo = (band_info.get(name) or {}).get("logo") or _cached_logo(name)
+        top_bands.append({"name": name, "count": count, "logo": logo})
+
+    # --- moderation quality ---
+    # PENDING is intentionally excluded from every rate: the recap is shown
+    # publicly and must not hint at posters still waiting in the queue.
+    decided = len(approved) + declined
+    approval_rate = round(len(approved) / decided * 100) if decided else 0
+
+    # --- scene graph stats (reuse /network build) ---
+    net = {"nodes": 0, "edges": 0, "communities": 0}
+    try:
+        from web.network import build_network_data
+        net = build_network_data().get("stats", net)
+    except Exception:
+        pass
+
+    # --- peaks ---
+    peak_month_idx = month_counts.index(max(month_counts)) if any(month_counts) else 0
+    busiest_day = day_counter.most_common(1)
+    busiest_day = busiest_day[0] if busiest_day else None
+
+    return {
+        "year": year,
+        "totals": {
+            "approved": len(approved),
+            "declined": declined,
+            # decided == approved + declined (PENDING excluded on purpose)
+            "total": len(approved) + declined,
+            "views": total_views,
+            "contributors": contributors,
+            "bands": len(band_counts),
+            "cancelled": cancelled,
+            "approval_rate": approval_rate,
+        },
+        "months": [{"num": i + 1, "label": MONTHS_SHORT[i],
+                    "full": MONTHS_FULL[i], "count": c}
+                   for i, c in enumerate(month_counts)],
+        "peak_month": {"label": MONTHS_FULL[peak_month_idx],
+                       "count": month_counts[peak_month_idx]},
+        "busiest_day": busiest_day,
+        "moderation": {
+            "top_decliner": ({"name": top_decliner[0][0],
+                              "count": top_decliner[0][1]}
+                             if top_decliner else None),
+            "self_declined": self_declined,
+            "reasons": [{"key": k, "label": REASON_LABELS.get(k, k), "count": c}
+                        for k, c in decline_reasons.most_common()],
+        },
+        "top_bands": top_bands,
+        "most_viewed": most_viewed,
+        "first_event": first_event,
+        "last_event": last_event,
+        "mosaic": mosaic,
+        "network": net,
+    }
+
+
+def build_recap(year: int | None = None, force: bool = False) -> dict:
+    """Return the year-in-review payload. ``year`` defaults to the newest year
+    present in the data. Cached per-year for CACHE_TTL seconds."""
+    db = settings.database_path
+    try:
+        with sqlite3.connect(db) as conn:
+            years = _available_years(conn)
+    except sqlite3.Error:
+        years = []
+
+    if year is None:
+        year = years[-1] if years else None
+    if year is None:
+        from datetime import datetime
+        year = datetime.now().year
+
+    now = time.monotonic()
+    cached = _CACHE.get(year)
+    if not force and cached and (now - cached[0]) < CACHE_TTL:
+        return cached[1]
+
+    data = _stats_for_year(year)
+    data["available_years"] = years
+    _CACHE[year] = (now, data)
+    return data

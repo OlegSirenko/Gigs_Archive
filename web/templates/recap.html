@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+
+{% block title %}Итоги {{ recap.year }} — {{ site_name }}{% endblock %}
+{% block description %}Итоги {{ recap.year }}: {{ recap.totals.approved }} афиш, {{ recap.totals.bands }} групп и {{ recap.totals.contributors }} авторов. Как звучал год на {{ site_name }}.{% endblock %}
+{% block og_title %}Итоги {{ recap.year }} — {{ site_name }}{% endblock %}
+{% block og_description %}{{ recap.totals.approved }} афиш, {{ recap.totals.bands }} групп, {{ recap.totals.contributors }} авторов — итоги года в одном интерактиве.{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/recap.css">{% endblock %}
+
+{% block header %}
+<!-- Минимальная шапка: только логотип и выход, чтобы не мешать «истории» -->
+<nav class="navbar recap-nav" id="navbar">
+    <a href="/" class="nav-logo">
+        <img src="/static/img/logo.jpg" alt="Logo" class="nav-logo-img" onerror="this.style.display='none'">
+        <span class="nav-logo-text">GigsArchive</span>
+    </a>
+    <div class="recap-nav-links">
+      {% for y in recap.available_years %}
+        <a href="/recap?year={{ y }}" class="{{ 'active' if y == recap.year else '' }}">{{ y }}</a>
+      {% endfor %}
+        <a href="/" class="recap-nav-exit">На главную →</a>
+    </div>
+</nav>
+{% endblock %}
+
+{% block content %}
+{% set months_max = (recap.months | map(attribute='count') | max) or 1 %}
+{% set bands_max = (recap.top_bands | map(attribute='count') | max) if recap.top_bands else 1 %}
+
+<div class="recap" id="recap">
+
+  <!-- индикатор прогресса прокрутки -->
+  <div class="recap-progress"><span id="recapProgress"></span></div>
+
+  <!-- точка-навигация по панелям (рендерит JS) -->
+  <nav class="recap-dots" id="recapDots" aria-label="Разделы"></nav>
+
+  <!-- 1. ОБЛОЖКА -->
+  <section class="panel panel-cover" data-title="Обложка">
+    <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+    <div class="panel-inner reveal">
+      <p class="kicker">GIGS ARCHIVE · ВЕСЬ <em>ГОД</em> В АФИШАХ</p>
+      <h1 class="recap-title">
+        <span class="ransomify" data-ransom="ИТОГИ">ИТОГИ</span>
+        <span class="recap-year">{{ recap.year }}</span>
+      </h1>
+      <p class="recap-lead">Что случилось на сцене за год — в цифрах, группах и людях.
+        Собрано сообществом, для сообщества.</p>
+      <button class="scroll-hint" id="scrollHint">Листайте вниз
+        <span class="scroll-hint-arrow">↓</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 2. ХУК -->
+  <section class="panel panel-hook" data-title="Год">
+    <div class="panel-inner reveal">
+      <p class="huge-line">Мы <em>проафишировали</em></p>
+      <p class="huge-line">целый <em>год</em> живой музыки.</p>
+      <p class="panel-sub"><em>Ну почти :-)</em></p>
+      <p class="panel-sub">Каждая афиша — чей-то пост, модерация, сохранённая память о концерте.</p>
+      <ul class="hook-stats">
+        <li><b class="count" data-to="{{ recap.totals.approved }}">0</b><span>афиш в архиве</span></li>
+        <li><b class="count" data-to="{{ recap.totals.bands }}">0</b><span>групп упомянуто</span></li>
+        <li><b class="count" data-to="{{ recap.totals.contributors }}">0</b><span>авторов</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3. ГЛАВНОЕ ЧИСЛО -->
+  <section class="panel panel-number" data-title="Афиш">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Всего сохранено</p>
+      <p class="mega-number count" data-to="{{ recap.totals.approved }}">0</p>
+      <p class="panel-sub">афиш прошли модерацию и попали в архив за {{ recap.year }} год.</p>
+    </div>
+  </section>
+
+  <!-- 4. МОДЕРАЦИЯ -->
+  {# Проценты считаются ТОЛЬКО по решённым афишам (одобрено + отклонено).
+     PENDING наружу не показываем: рекап публичный, очередь модерации не светим. #}
+  {% set decided = recap.totals.approved + recap.totals.declined %}
+  <section class="panel panel-moderation" data-title="Модерация">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Конвейер модерации</p>
+      <div class="mod-grid">
+        <div class="mod-ring" style="--pct:{{ recap.totals.approval_rate }}">
+          <span class="mod-ring-val">{{ recap.totals.approval_rate }}%</span>
+          <span class="mod-ring-cap">одобрено</span>
+        </div>
+        <ul class="mod-bars">
+          <li><i style="--w:100%"></i><span class="mod-name">Одобрено</span><b>{{ recap.totals.approved }}</b></li>
+          <li><i class="declined" style="--w:{{ (recap.totals.declined / (decided or 1) * 100) | round }}%"></i><span class="mod-name">Отклонено</span><b>{{ recap.totals.declined }}</b></li>
+        </ul>
+      </div>
+      {% if recap.totals.cancelled %}
+      <p class="panel-sub">Из них отменено: <b>{{ recap.totals.cancelled }}</b></p>
+      {% endif %}
+
+      {% if recap.moderation and recap.moderation.top_decliner %}
+      <div class="roast reveal">
+        <p class="roast-title"><span class="roast-emoji"></span> Разбор отказов</p>
+        <p class="roast-line">
+          Отказ — тоже искусство: <b>{{ recap.totals.declined }}</b> афиш улетели в корзину,
+          и <b>{{ recap.moderation.top_decliner.count }}</b> из них — рукой
+          <b>@{{ recap.moderation.top_decliner.name }}</b>.{% if recap.moderation.self_declined %}
+          В том числе <b>{{ recap.moderation.self_declined }}</b> — <i>своих же</i>. Себя не пожалел.{% endif %}
+        </p>
+        {% if recap.moderation.reasons %}
+        <ul class="roast-reasons">
+          {% for r in recap.moderation.reasons %}
+          <li><span class="roast-count">{{ r.count }}</span> {{ r.label }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+    <!-- ПАНЕЛЬ: МЕМЫ ГОДА -->
+  <section class="panel panel-quote" data-title="Мемы">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Народное творчество</p>
+      <h2 class="panel-head">У нас даже получилось создать локальные <em>мемы</em></h2>
+      <p class="quote-text">
+        {# ===== ОПИСАНИЕ МЕМОВ — замени текст на свой ===== #}
+        <em>"В очередерь бы их поставил... И я такой. АААААААТЬ"</em> — или как участники группы OwlHive реагировали на успехи группы Нержавейка
+        {# ================================================ #}
+      </p>
+
+      <p class="quote-text">
+        <em>"Косплей"</em> — или как админ имел неаккуратность потешить свое самолюбие      
+      </p>
+
+      <p class="quote-text">
+        <em>"Ну это же не ОБ..."</em> — или как мы решили высказать свое "фи"
+      </p> 
+      <!--p class="quote-note">— редакция {{ site_name }}</p-->
+    </div>
+  </section>
+
+  <!-- 5. МЕСЯЦЫ -->
+  <section class="panel panel-months" data-title="Месяцы">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Как бурлил год</p>
+      <h2 class="panel-head">Самый громкий месяц — <em>{{ recap.peak_month.label }}</em></h2>
+      <div class="months-chart">
+        {% for m in recap.months %}
+        <div class="month-col {{ 'peak' if m.count == months_max and m.count > 0 else '' }}">
+          <span class="month-count">{{ m.count }}</span>
+          <span class="month-bar" style="--h:{{ (m.count / months_max * 100) | round }}%"></span>
+          <span class="month-name">{{ m.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% if recap.busiest_day %}
+      <p class="panel-sub">Самый насыщенный день — <b>{{ recap.busiest_day[0] }}</b> ({{ recap.busiest_day[1] }} события).</p>
+      <p class="panel-sub">Оказывается, не только Лео умеет спамить</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- 6. ГРУППЫ ГОДА -->
+  <section class="panel panel-bands" data-title="Группы">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Группы года</p>
+      <h2 class="panel-head">Чаще всего на афишах</h2>
+      {% if recap.top_bands %}
+      <ol class="bands-list">
+        {% for b in recap.top_bands %}
+        <li class="band-row" style="--w:{{ (b.count / bands_max * 100) | round }}%">
+          <span class="band-rank">{{ loop.index }}</span>
+          {% if b.logo %}<img class="band-logo" src="{{ b.logo }}" alt="" loading="lazy">{% else %}<span class="band-logo band-logo-empty">{{ b.name[0] }}</span>{% endif %}
+          <span class="band-name">{{ b.name }}</span>
+          <span class="band-bar"><i></i></span>
+          <span class="band-count">{{ b.count }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      <p class="panel-sub"><a class="recap-link" href="/network">Посмотреть граф сцены →</a></p>
+      {% else %}
+      <p class="panel-sub">Недостаточно данных о группах за этот год.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- 7. СООБЩЕСТВО -->
+  <section class="panel panel-community" data-title="Сообщество">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Сообщество</p>
+      <p class="huge-line"><em class="count" data-to="{{ recap.totals.contributors }}">0</em> человек присылали афиши.</p>
+      <p class="panel-sub">На сайте ваши посты посмотрели
+        <b class="count" data-to="{{ recap.totals.views }}">0</b> раз
+        <span class="views-note">(просмотры на сайте)</span>.
+        В графе сцены — <b>{{ recap.network.nodes }}</b> групп и
+        <b>{{ recap.network.edges }}</b> связей{% if recap.network.communities %}, а тусовок — <b>{{ recap.network.communities }}</b>{% endif %}.</p>
+    </div>
+  </section>
+
+  <!-- 8. САМОЕ СМОТРИМОЕ -->
+  {% if recap.most_viewed %}
+  <section class="panel panel-highlight" data-title="Хит">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Афиша года по просмотрам</p>
+      <a class="highlight-card" href="/posters/{{ recap.most_viewed.id }}">
+        {% if recap.most_viewed.image %}<img src="{{ recap.most_viewed.image }}" alt="{{ recap.most_viewed.title }}" loading="lazy">{% endif %}
+        <div class="highlight-body">
+          <span class="highlight-views">{{ recap.most_viewed.views }} просмотров на сайте</span>
+          <h3>{{ recap.most_viewed.title }}</h3>
+          <span class="highlight-date">{{ recap.most_viewed.date }}</span>
+        </div>
+      </a>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 9. ПЕРВАЯ И ПОСЛЕДНЯЯ -->
+  {% if recap.first_event and recap.last_event %}
+  <section class="panel panel-ends" data-title="От и до">
+    <div class="panel-inner reveal">
+      <p class="panel-label">От первой афиши до последней</p>
+      <div class="ends-grid">
+        <a class="ends-card" href="/posters/{{ recap.first_event.id }}">
+          <span class="ends-tag">Начало года</span>
+          {% if recap.first_event.image %}<img src="{{ recap.first_event.image }}" alt="" loading="lazy">{% endif %}
+          <b>{{ recap.first_event.title }}</b>
+          <span class="ends-date">{{ recap.first_event.date }}</span>
+        </a>
+        <a class="ends-card" href="/posters/{{ recap.last_event.id }}">
+          <span class="ends-tag">Конец года</span>
+          {% if recap.last_event.image %}<img src="{{ recap.last_event.image }}" alt="" loading="lazy">{% endif %}
+          <b>{{ recap.last_event.title }}</b>
+          <span class="ends-date">{{ recap.last_event.date }}</span>
+        </a>
+      </div>
+      <p class="panel-sub">А мы почему злыми были? А потому что у нас котов не было.</p>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 10. МОЗАИКА -->
+  {% if recap.mosaic %}
+  <section class="panel panel-mosaic" data-title="Стена">
+    <div class="panel-inner reveal">
+      <p class="panel-label">Стена {{ recap.year }}</p>
+      <div class="mosaic">
+        {% for p in recap.mosaic %}
+        <a class="mosaic-cell" href="/posters/{{ p.id }}" title="{{ p.title }}">
+          {% if p.image %}<img src="{{ p.image }}" alt="{{ p.title }}" loading="lazy" data-tint>{% else %}<span>{{ p.title }}</span>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- 11. ФИНАЛ -->
+  <section class="panel panel-outro" data-title="Дальше">
+    <div class="panel-inner reveal">
+      <h2 class="panel-head">Таким был наш {{ recap.year }}.<br>Дальше... Нет, точно не хуже. <br> С наступающим <em>Новым 2027</em> годом!</h2>
+      <p class="panel-sub">Присылайте афиши через бота — и они точно оставят след в истории.</p>
+      <div class="outro-actions">
+        <a class="btn btn-primary" href="https://t.me/Gigs_archive_bot" target="_blank">Открыть Telegram-бота →</a>
+        <a class="btn btn-secondary" href="/posters">Смотреть весь архив</a>
+        <a class="btn btn-primary" href="https://t.me/GigsArchive" target="_blank">Открыть ТГ Канал →</a>
+      </div>
+    </div>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var root = document.getElementById('recap');
+  if (!root) return;
+  var panels = Array.prototype.slice.call(root.querySelectorAll('.panel'));
+
+  // ---- прогресс-бар прокрутки ----
+  var bar = document.getElementById('recapProgress');
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var p = max > 0 ? (h.scrollTop / max) * 100 : 0;
+    if (bar) bar.style.width = p.toFixed(1) + '%';
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // ---- точки-навигация ----
+  var dots = document.getElementById('recapDots');
+  panels.forEach(function (p, i) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', p.getAttribute('data-title') || ('Раздел ' + (i + 1)));
+    b.addEventListener('click', function () { p.scrollIntoView({ behavior: 'smooth' }); });
+    dots.appendChild(b);
+  });
+  var dotEls = Array.prototype.slice.call(dots.children);
+
+  // ---- счётчики ----
+  function animate(el) {
+    var to = parseInt(el.getAttribute('data-to'), 10) || 0;
+    if (el.dataset.done) return;
+    el.dataset.done = '1';
+    var start = performance.now(), dur = 1400;
+    function step(now) {
+      var t = Math.min((now - start) / dur, 1);
+      var eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = Math.round(to * eased).toLocaleString('ru-RU');
+      if (t < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      var i = panels.indexOf(e.target);
+      if (e.isIntersecting) {
+        dotEls.forEach(function (d, k) { d.classList.toggle('active', k === i); });
+        e.target.classList.add('shown');
+      }
+    });
+  }, { threshold: 0.5 });
+  panels.forEach(function (p) { io.observe(p); });
+
+  var cio = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { animate(e.target); cio.unobserve(e.target); } });
+  }, { threshold: 0.6 });
+  root.querySelectorAll('.count').forEach(function (el) { cio.observe(el); });
+
+  // ---- скролл-хинт ----
+  var hint = document.getElementById('scrollHint');
+  if (hint) hint.addEventListener('click', function () {
+    if (panels[1]) panels[1].scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // ---- конфетти на обложке ----
+  var cv = document.getElementById('confetti');
+  if (cv) {
+    var ctx = cv.getContext('2d'), parts = [], colors = ['#F4D03F', '#E74C3C', '#9B59B6', '#27AE60', '#E67E22'];
+    function fit() { cv.width = cv.offsetWidth; cv.height = cv.offsetHeight; }
+    fit();
+    for (var i = 0; i < 90; i++) parts.push({
+      x: Math.random() * cv.width, y: Math.random() * cv.height,
+      s: 4 + Math.random() * 7, c: colors[i % colors.length],
+      vy: 1 + Math.random() * 2.5, vx: -1 + Math.random() * 2, r: Math.random() * 6.28
+    });
+    var raf, started = false;
+    function draw() {
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      parts.forEach(function (p) {
+        p.y += p.vy; p.x += p.vx; p.r += 0.05;
+        if (p.y > cv.height + 10) { p.y = -10; p.x = Math.random() * cv.width; }
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+        ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6); ctx.restore();
+      });
+      raf = requestAnimationFrame(draw);
+    }
+    // остановить конфетти, когда обложка ушла из вида (экономим CPU)
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting && !started) { started = true; draw(); }
+        else if (!e.isIntersecting && started) { started = false; cancelAnimationFrame(raf); }
+      });
+    }, { threshold: 0.05 }).observe(cv);
+  }
+})();
+</script>
+{% endblock %}

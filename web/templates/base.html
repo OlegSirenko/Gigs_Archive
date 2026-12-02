@@ -44,6 +44,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime&family=Oswald:wght@700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Rubik:wght@900&family=Rubik+Mono+One&family=Special+Elite&display=swap">
   <link rel="stylesheet" href="/static/css/style.css">
   <link rel="stylesheet" href="/static/css/ransom.css">
+  {% block head %}{% endblock %}
 </head>
 <body class="js-off">
 
@@ -59,6 +60,8 @@
         <li><a href="/posters" class="{{ 'active' if request.url.path.startswith('/posters') else '' }}">Афиши</a></li>
         <li><a href="/articles" class="{{ 'active' if request.url.path.startswith('/articles') else '' }}">Статьи</a></li>
         <li><a href="/network" class="{{ 'active' if request.url.path.startswith('/network') else '' }}">Граф</a></li>
+        {# Пункт «Итоги» временно скрыт — вернуть, раскомментировав: #}
+        {# <li><a href="/recap" class="{{ 'active' if request.url.path.startswith('/recap') else '' }}">Итоги</a></li> #}
         <li>
             <a href="https://t.me/{{ telegram_channel }}" class="nav-telegram" target="_blank">
                 Telegram
@@ -95,5 +98,6 @@
 {% endblock %}
 
 <script src="/static/js/main.js"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

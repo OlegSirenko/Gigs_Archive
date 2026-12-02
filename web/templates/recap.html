@@ -40,8 +40,9 @@
       <p class="recap-lead">Что случилось на сцене за год — в цифрах, группах и людях.
         Собрано сообществом, для сообщества.</p>
     </div>
-    <div class="panel-nav panel-nav--down">
-      <button class="scroll-hint" id="scrollHint" aria-label="Листайте вниз">Листайте вниз
+    <div class="panel-nav panel-nav--down is-active">
+      <button class="scroll-hint" id="scrollHint" aria-label="Листайте вниз"><span
+        class="scroll-hint-text">Листайте вниз</span>
         <span class="scroll-hint-arrow">↓</span>
       </button>
     </div>
@@ -183,7 +184,7 @@
       <p class="panel-label">Сообщество</p>
       <p class="huge-line"><em class="count" data-to="{{ recap.totals.contributors }}">0</em> человек присылали афиши.</p>
       {% if recap.community %}
-      <p class="huge-line">Выросли с <em class="count" data-to="{{ recap.community.subscribers_start }}">0</em>
+      <p class="huge-line">Выросли со <em class="count" data-to="{{ recap.community.subscribers_start }}">0</em>
         до <em class="count" data-to="{{ recap.community.subscribers_now }}">0</em> подписчиков.</p>
       <p class="panel-sub"><b>+<span class="count" data-to="{{ recap.community.subscribers_delta }}">0</span></b>
         человек за год — это <b>+{{ recap.community.subscribers_pct }}%</b>.</p>
@@ -379,9 +380,15 @@
       if (e.isIntersecting) {
         dotEls.forEach(function (d, k) { d.classList.toggle('active', k === i); });
         e.target.classList.add('shown');
+        // показываем кнопки ↑/↓ только у активной секции
+        panels.forEach(function (pp, k) {
+          pp.querySelectorAll('.panel-nav').forEach(function (n) {
+            n.classList.toggle('is-active', k === i);
+          });
+        });
       }
     });
-  }, { threshold: 0.5 });
+  }, { threshold: 0.6 });
   panels.forEach(function (p) { io.observe(p); });
 
   var cio = new IntersectionObserver(function (entries) {

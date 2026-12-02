@@ -9,6 +9,19 @@
   --recap-green: #27AE60;
   --recap-orange: #E67E22;
   --recap-cream: #F5EFDC;
+  --nav-h: 72px;                                  /* высота фикс. навбара */
+  /* отступы/размеры в относительных единицах (vh — фолбэк, svh — точнее на мобиле) */
+  --panel-pad-top: clamp(76px, 12vh, 120px);      /* отступ секции сверху (под кнопку ↑) */
+  --panel-pad-top: clamp(76px, 12svh, 120px);
+  --panel-pad-bottom: clamp(12px, 3vh, 28px);     /* отступ секции снизу (под кнопку ↓) */
+  --panel-pad-bottom: clamp(12px, 3svh, 28px);
+  --panel-nav-pad: clamp(44px, 9vh, 68px);        /* внутр. отступ контента — место под кнопки */
+  --panel-nav-pad: clamp(44px, 9svh, 68px);
+  --panel-btn-y: clamp(.45rem, 1.6vh, .7rem);
+  --panel-btn-y: clamp(.45rem, 1.6svh, .7rem);
+  --panel-btn-x: clamp(.9rem, 2.4vw, 1.3rem);
+  --panel-btn-fs: clamp(.85rem, 2vh, 1.05rem);
+  --panel-btn-fs: clamp(.85rem, 2svh, 1.05rem);
 }
 
 /* страница-история: секции листаются только кнопками, прокрутка — внутри секции */
@@ -24,7 +37,7 @@ main.container { max-width: 100% !important; padding: 0 !important; }
 .recap-nav-exit { color: var(--accent-pink) !important; }
 
 /* прогресс прокрутки */
-.recap-progress { position: fixed; top: 72px; left: 0; right: 0; height: 3px; background: rgba(255,255,255,.06); z-index: 1200; }
+.recap-progress { position: fixed; top: var(--nav-h); left: 0; right: 0; height: 3px; background: rgba(255,255,255,.06); z-index: 1200; }
 .recap-progress span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--recap-gold), var(--recap-red), var(--recap-purple)); transition: width .1s linear; }
 
 /* точки-навигация справа */
@@ -36,14 +49,15 @@ main.container { max-width: 100% !important; padding: 0 !important; }
 .panel {
   position: relative; height: 100vh; height: 100svh;
   display: flex; align-items: center; justify-content: center;
-  padding: 84px 1.5rem 20px; scroll-snap-align: start; overflow: hidden;
+  padding: var(--panel-pad-top) clamp(12px, 3vw, 28px) var(--panel-pad-bottom);
+  scroll-snap-align: start; overflow: hidden;
 }
 /* длинный контент прокручивается ВНУТРИ секции, не утаскивая к соседней.
-   padding сверху/снизу оставляет место под кнопки ↑/↓; скроллбар скрыт. */
+   отступы сверху/снизу оставляют место под кнопки ↑/↓; скроллбар скрыт. */
 .panel-inner {
   max-width: 1040px; width: 100%; text-align: center; position: relative; z-index: 2;
   max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
-  padding: 46px 6px; scrollbar-width: none;
+  padding: var(--panel-nav-pad) clamp(4px, 1.5vw, 12px); scrollbar-width: none;
 }
 .panel-inner::-webkit-scrollbar { display: none; }
 .panel-label { text-transform: uppercase; letter-spacing: .18em; font-size: .8rem; color: var(--recap-gold); margin-bottom: 1.1rem; font-weight: 700; }
@@ -67,13 +81,24 @@ main.container { max-width: 100% !important; padding: 0 !important; }
 .scroll-hint-arrow { display: inline-block; animation: recap-bounce 1.4s infinite; }
 @keyframes recap-bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
 
-/* кнопки навигации: «вверх» — сверху панели, «вниз» — снизу */
-.panel-nav { position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; }
-.panel-nav--up { top: 86px; }
-.panel-nav--down { bottom: 10px; }
-.panel-nav .scroll-hint { padding: .5rem .95rem; }
+/* кнопки навигации: fixed — не «плывут» при скролле (Firefox: overflow:hidden
+   панель остаётся scroll-контейнером и утаскивает absolute-детей). Показываем
+   кнопки только активной секции. */
+.panel-nav {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 900;
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s ease;
+}
+.panel-nav.is-active { opacity: 1; visibility: visible; pointer-events: auto; }
+.panel-nav--up { top: var(--panel-pad-top); }
+.panel-nav--down { bottom: var(--panel-pad-bottom); }
+.panel-nav .scroll-hint { padding: var(--panel-btn-y) var(--panel-btn-x); font-size: var(--panel-btn-fs); }
 .panel-nav .scroll-hint-arrow { animation: none; }
 .panel-nav .scroll-hint:hover { background: var(--recap-gold); color: var(--recap-ink, #111); }
+
+/* на узких/низких экранах — только стрелка, меньше тесноты */
+@media (max-width: 560px), (max-height: 560px) {
+  .panel-nav .scroll-hint-text { display: none; }
+}
 
 /* 2. хук */
 .hook-stats { list-style: none; display: flex; gap: 2.5rem; justify-content: center; flex-wrap: wrap; margin-top: 2.5rem; }

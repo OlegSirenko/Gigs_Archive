@@ -39,7 +39,9 @@
       </h1>
       <p class="recap-lead">Что случилось на сцене за год — в цифрах, группах и людях.
         Собрано сообществом, для сообщества.</p>
-      <button class="scroll-hint" id="scrollHint">Листайте вниз
+    </div>
+    <div class="panel-nav panel-nav--down">
+      <button class="scroll-hint" id="scrollHint" aria-label="Листайте вниз">Листайте вниз
         <span class="scroll-hint-arrow">↓</span>
       </button>
     </div>
@@ -328,6 +330,34 @@
   });
   var dotEls = Array.prototype.slice.call(dots.children);
 
+  // ---- кнопки навигации: «вверх» сверху панели, «вниз» снизу (обложка — со своей) ----
+  function navBtn(arrow, label, target) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'scroll-hint';
+    b.setAttribute('aria-label', label);
+    b.innerHTML = '<span class="scroll-hint-arrow">' + arrow + '</span>';
+    b.addEventListener('click', function () {
+      if (panels[target]) panels[target].scrollIntoView({ behavior: 'smooth' });
+    });
+    return b;
+  }
+  panels.forEach(function (p, i) {
+    if (i === 0) return;                         // обложка — со своей подсказкой
+    if (i > 0) {
+      var up = document.createElement('div');
+      up.className = 'panel-nav panel-nav--up';
+      up.appendChild(navBtn('↑', 'Вверх', i - 1));
+      p.appendChild(up);
+    }
+    if (i < panels.length - 1) {
+      var dn = document.createElement('div');
+      dn.className = 'panel-nav panel-nav--down';
+      dn.appendChild(navBtn('↓', 'Вниз', i + 1));
+      p.appendChild(dn);
+    }
+  });
+
   // ---- счётчики ----
   function animate(el) {
     var to = parseInt(el.getAttribute('data-to'), 10) || 0;
@@ -395,6 +425,57 @@
       });
     }, { threshold: 0.05 }).observe(cv);
   }
+
+  // ---- между секциями листают только кнопки/точки; внутри секции — обычная прокрутка ----
+  function scrollerOf(t) { return (t && t.closest) ? t.closest('.panel-inner') : null; }
+  function canScroll(el, dy) {
+    if (!el) return false;
+    var st = el.scrollTop, sh = el.scrollHeight, ch = el.clientHeight;
+    if (sh <= ch + 1) return false;
+    if (dy < 0) return st > 0;
+    if (dy > 0) return st < sh - ch - 1;
+    return true;
+  }
+  function activeScroller() {
+    var el = document.activeElement && document.activeElement.closest
+      ? document.activeElement.closest('.panel-inner') : null;
+    if (el) return el;
+    for (var i = 0; i < panels.length; i++) {
+      var r = panels[i].getBoundingClientRect();
+      if (r.top <= window.innerHeight / 2 && r.bottom >= window.innerHeight / 2) {
+        return panels[i].querySelector('.panel-inner');
+      }
+    }
+    return null;
+  }
+
+  // колесо: прокручиваем содержимое секции, но не перескакиваем в соседнюю
+  window.addEventListener('wheel', function (e) {
+    if (canScroll(scrollerOf(e.target), e.deltaY)) return;   // пусть скроллится внутри
+    e.preventDefault();
+  }, { passive: false });
+
+  // тач: внутри прокручиваемой секции не мешаем (overscroll-behavior:contain не пустит дальше)
+  window.addEventListener('touchmove', function (e) {
+    var el = scrollerOf(e.target);
+    if (el && el.scrollHeight > el.clientHeight + 1) return;
+    e.preventDefault();
+  }, { passive: false });
+
+  // клавиатура: листаем содержимое секции, но не меняем секцию
+  window.addEventListener('keydown', function (e) {
+    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].indexOf(e.key) === -1) return;
+    var el = activeScroller();
+    if (el && el.scrollHeight > el.clientHeight + 1) {
+      if (e.key === 'Home') el.scrollTop = 0;
+      else if (e.key === 'End') el.scrollTop = el.scrollHeight;
+      else {
+        var d = (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') ? 1 : -1;
+        el.scrollTop += d * el.clientHeight * 0.85;
+      }
+    }
+    e.preventDefault();   // документ всё равно не прокручиваем
+  });
 })();
 </script>
 {% endblock %}

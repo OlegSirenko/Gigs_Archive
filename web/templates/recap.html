@@ -7,18 +7,12 @@
 {% block head %}<link rel="stylesheet" href="/static/css/recap.css">{% endblock %}
 
 {% block header %}
-<!-- Минимальная шапка: только логотип и выход, чтобы не мешать «истории» -->
+<!-- Минимальная шапка: только логотип, чтобы не мешать «истории» -->
 <nav class="navbar recap-nav" id="navbar">
     <a href="/" class="nav-logo">
         <img src="/static/img/logo.jpg" alt="Logo" class="nav-logo-img" onerror="this.style.display='none'">
         <span class="nav-logo-text">GigsArchive</span>
     </a>
-    <div class="recap-nav-links">
-      {% for y in recap.available_years %}
-        <a href="/recap?year={{ y }}" class="{{ 'active' if y == recap.year else '' }}">{{ y }}</a>
-      {% endfor %}
-        <a href="/" class="recap-nav-exit">На главную →</a>
-    </div>
 </nav>
 {% endblock %}
 

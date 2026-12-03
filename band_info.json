@@ -961,5 +961,22 @@
       "Instagram":"https://www.instagram.com/cardinalias_/"
     },
     "logo":"/static/img/bands/cardinalias.jpg"
+  },
+  "SE":{
+    "social":{
+      "Instagram":"https://www.instagram.com/semusic.official/"
+    },
+    "logo":"/static/img/bands/semusic.jpg"
+  },
+  "ENDOWED":{
+    "social":{
+      "Instagram":"https://www.instagram.com/endowed_band/"
+    },
+    "logo":"/static/img/bands/endowed.jpg"
+  },
+  "Капэла Лючыпар":{
+    "social":{
+      "Instagram":"https://www.instagram.com/kapela_lyuchypar/"
+    }
   }
 }

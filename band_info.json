@@ -978,5 +978,9 @@
     "social":{
       "Instagram":"https://www.instagram.com/kapela_lyuchypar/"
     }
-  }
+  },
+  "Avant-garde":{
+    "social":"https://www.instagram.com/avant_garde_quartetto/"
+  },
+  "logo":"/static/img/bands/avant-garde.jpg"
 }

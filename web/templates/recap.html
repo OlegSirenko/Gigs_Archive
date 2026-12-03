@@ -41,8 +41,8 @@
         Собрано сообществом, для сообщества.</p>
     </div>
     <div class="panel-nav panel-nav--down is-active">
-      <button class="scroll-hint" id="scrollHint" aria-label="Листайте вниз"><span
-        class="scroll-hint-text">Листайте вниз</span>
+      <button class="scroll-hint" id="scrollHint" aria-label="Чтобы листать вниз — нажмите на кнопку"><span
+        class="scroll-hint-text">Чтобы перемещаться между страничками — нажимайте на кнопку</span>
         <span class="scroll-hint-arrow">↓</span>
       </button>
     </div>
@@ -107,6 +107,12 @@
             В том числе <b>{{ recap.moderation.self_declined }}</b> — <i>своих же</i>. Себя не жалеем.{% endif %}
         </p>
       </div>
+      <figure class="roast-image">
+        <img src="/static/img/recap/killedmyself.jpeg"
+             alt="Модерация: себя не жалеем"
+             loading="lazy"
+             onerror="this.closest('.roast-image').style.display='none'">
+      </figure>
       {% endif %}
     </div>
   </section>

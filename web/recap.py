@@ -53,6 +53,15 @@ SUBS_TTL = int(os.environ.get("RECAP_SUBSCRIBERS_TTL", "3600"))
 _BANDS_JSON = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bands.json")
 
+# Посты-исключения (ложные срабатывания) — ТОТ ЖЕ файл, что и у графа /network,
+# но разбор локальный, чтобы не тянуть/не менять web.network. Формат::
+#   { "Группа": ["https://t.me/GigsArchive/1221", "123456/1221", "1221"] }
+# Смысл: в перечисленных постах упоминание группы НЕ засчитывается (чужой
+# контекст, репост, случайное слово и т.п.), поэтому и «группы года» в recap
+# совпадают с тем, что показывает граф.
+_EXCLUSIONS_JSON = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "exclusions.json")
+
 # Band NAMES that must not appear in the recap (e.g. a band banned from the
 # channel). Only the band-name ranking and the «групп упомянуто» counter skip
 # them — their EVENTS still stay everywhere (mosaic, first/last, cards).
@@ -72,6 +81,81 @@ def _load_bands() -> dict:
                 if k.strip() and k.strip().lower() not in HIDDEN_BANDS}
     except (OSError, ValueError):
         return {}
+
+
+def _parse_exclusion(entry: str) -> tuple[str | None, str | None]:
+    """Как в web.network. Понимает ``https://t.me/GigsArchive/1221``,
+    ``https://t.me/c/123456/1221``, ``123456/1221``, просто ``1221``.
+    Возвращает ``(канал или None, msg_id)``."""
+    entry = str(entry).strip()
+    m = re.search(r"t\.me/(?:c/)?([^/]+)/(\d+)", entry)
+    if m:
+        return m.group(1), m.group(2)
+    m = re.fullmatch(r"([^/\s]+)/(\d+)", entry)
+    if m:
+        return m.group(1), m.group(2)
+    if entry.isdigit():
+        return None, entry
+    return None, None
+
+
+def _load_exclusions() -> dict:
+    """``группа -> {(канал или None, msg_id)}`` из exclusions.json.
+
+    Молча возвращает пустой словарь, если файла нет или он битый — recap
+    должен рендериться даже без файла исключений.
+    """
+    try:
+        with open(_EXCLUSIONS_JSON, encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    exclusions: dict = {}
+    for band, entries in raw.items():
+        for entry in entries:
+            ch, mid = _parse_exclusion(entry)
+            if mid is None:
+                continue
+            exclusions.setdefault(band.strip(), set()).add((ch, mid))
+    return exclusions
+
+
+def _is_excluded(exclusions: dict, band: str, chat_str: str, msg_str: str) -> bool:
+    """Упоминание ``band`` в посте (chat_str, msg_str) выключено исключением?
+
+    Логика 1:1 как в /network: ``ch is None`` или совпал chat → выключаем;
+    канал задан username'ом (не числом) → сверяем только по id поста.
+    """
+    for ch, mid in exclusions.get(band, ()):
+        if mid != msg_str:
+            continue
+        if ch is None or ch == chat_str:
+            return True
+        if not ch.isdigit():
+            return True  # канал задан username'ом — карты id нет, сверяем по посту
+    return False
+
+
+def _channel_keys(row: sqlite3.Row | dict) -> tuple[str, str]:
+    """``(chat_str, msg_str)`` из channel_chat_id / channel_message_id.
+
+    Нормализация как в /network — у supergroup-id убирается префикс ``-100``.
+    Безопасно к отсутствию колонок (старая БД).
+    """
+    try:
+        chat_id = row["channel_chat_id"]
+        msg_id = row["channel_message_id"]
+    except (IndexError, KeyError):
+        return "", ""
+    msg_str = str(msg_id) if msg_id else ""
+    chat_str = ""
+    if chat_id:
+        chat_str = str(chat_id)
+        if chat_str.startswith("-100"):
+            chat_str = chat_str[4:]
+        elif chat_str.startswith("-"):
+            chat_str = chat_str[1:]
+    return chat_str, msg_str
 
 
 def _strip_html(text: str | None) -> str:
@@ -172,6 +256,7 @@ def _available_years(conn: sqlite3.Connection) -> list[int]:
 def _stats_for_year(year: int) -> dict:
     db = settings.database_path
     bands = _load_bands()
+    exclusions = _load_exclusions()
 
     with sqlite3.connect(db) as conn:
         conn.row_factory = sqlite3.Row
@@ -215,13 +300,18 @@ def _stats_for_year(year: int) -> dict:
         # --- views ---
         total_views = sum((r["view_count"] or 0) for r in approved)
 
-        # --- band mentions (same matcher as /network) ---
+        # --- band mentions (same matcher as /network, exclusions included) ---
+        # Ложные срабатывания из exclusions.json не засчитываются, поэтому
+        # рейтинг «группы года» совпадает с графом /network.
         band_counts = Counter()
         for r in approved:
             clean = _strip_html(r["caption"])
             if not clean:
                 continue
+            chat_str, msg_str = _channel_keys(r)
             for canon, aliases in bands.items():
+                if msg_str and _is_excluded(exclusions, canon, chat_str, msg_str):
+                    continue
                 for term in [canon] + aliases:
                     if term and re.search(
                         r"(?<![\w])" + re.escape(term) + r"(?![\w])",

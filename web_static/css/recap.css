@@ -176,6 +176,15 @@ main.container { max-width: 100% !important; padding: 0 !important; }
   display: inline-flex; align-items: center; justify-content: center; min-width: 1.7rem; height: 1.7rem;
   padding: 0 .4rem; border-radius: 100px; background: var(--recap-red); color: #fff; font-weight: 800; font-size: .78rem;
 }
+/* картинка под роастом модерации — как .growth-plot: inline-block,
+   поэтому центрируется от text-align:center у .panel-inner */
+.roast-image {
+  display: inline-block; margin: 1.4rem auto 0; padding: 0;
+  max-width: 760px; line-height: 0;
+  border: 2px solid var(--border-color); border-radius: 16px;
+  background: rgba(0, 0, 0, .28); overflow: hidden;
+}
+.roast-image img { display: block; width: auto; height: auto; max-width: 100%; max-height: 42vh; }
 
 /* панель-вступление (описание страницы) */
 .panel-quote { background: var(--bg-primary); }

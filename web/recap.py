@@ -164,6 +164,32 @@ def _strip_html(text: str | None) -> str:
     return html_mod.unescape(re.sub(r"<[^>]+>", " ", text))
 
 
+def _band_source_rows(year: int) -> list:
+    """Строки для подсчёта групп — ТОЧНО ТОЙ ЖЕ источник, что у графа /network.
+
+    Network — **эталон** статистики: он читает ``posters_web.db`` и отбрасывает
+    отменённые афиши (``is_cancelled``). Раньше recap считал группы по бот-БД
+    ``posters`` (все APPROVED, включая отменённые), из-за чего «Группы года»
+    расходились с графом. Теперь источник один и тот же.
+    """
+    wdb = settings.web_database_path
+    if not os.path.isfile(wdb):
+        return []
+    try:
+        with sqlite3.connect(wdb) as conn:
+            conn.row_factory = sqlite3.Row
+            return conn.execute(
+                "SELECT id, caption, event_date,"
+                "       channel_chat_id, channel_message_id"
+                "  FROM web_posters"
+                " WHERE COALESCE(is_cancelled, 0) = 0"
+                "   AND strftime('%Y', event_date) = ?",
+                (str(year),),
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+
+
 def _row_year(value: str | None) -> int | None:
     """First 4 chars of an ISO timestamp as int, or None."""
     if not value:
@@ -257,6 +283,8 @@ def _stats_for_year(year: int) -> dict:
     db = settings.database_path
     bands = _load_bands()
     exclusions = _load_exclusions()
+    # Группы считаются из того же источника, что и граф /network (эталон).
+    band_rows = _band_source_rows(year)
 
     with sqlite3.connect(db) as conn:
         conn.row_factory = sqlite3.Row
@@ -300,11 +328,11 @@ def _stats_for_year(year: int) -> dict:
         # --- views ---
         total_views = sum((r["view_count"] or 0) for r in approved)
 
-        # --- band mentions (same matcher as /network, exclusions included) ---
-        # Ложные срабатывания из exclusions.json не засчитываются, поэтому
-        # рейтинг «группы года» совпадает с графом /network.
+        # --- band mentions — источник и матчер 1:1 как у /network (эталон) ---
+        # Читаем posters_web.db без отменённых афиш и с теми же exclusions,
+        # поэтому «Группы года» совпадают с узлами графа один-в-один.
         band_counts = Counter()
-        for r in approved:
+        for r in band_rows:
             clean = _strip_html(r["caption"])
             if not clean:
                 continue

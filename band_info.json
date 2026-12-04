@@ -513,7 +513,9 @@
   },
   "Стой!Стреляют": {
     "social": {
-      "Telegram": "https://t.me/stoystrel"
+      "Telegram": "https://t.me/stoystrel",
+      "Instagram (skatewithch)": "https://www.instagram.com/_skatewitch",
+      "Instagram (Цунами)": "https://www.instagram.com/t5unami5555/"
     },
     "logo": "/static/img/bands/band-9aaa40cd4b.jpg"
   },
@@ -523,7 +525,7 @@
     },
     "logo": "/static/img/bands/band-8ff8234f90.jpg"
   },
-  "ПАРАНДАНТОЗ": {
+  "ПАРАДАНТОЗ": {
     "social": {
       "Telegram": "https://t.me/threeguysoneblunt"
     },
@@ -1022,5 +1024,24 @@
       "Instagram":"https://www.instagram.com/dudarev.metalband/"
     },
     "logo":"/static/img/bands/DUDAREV.jpg"
+  },
+  "Skatewitch": {
+    "social": {
+      "Telegram": "https://t.me/stoystrel",
+      "Instagram (skatewithch)": "https://www.instagram.com/_skatewitch"
+    },
+    "logo": "/static/img/bands/skatewitch.jpg"
+  },
+  "STEFAN TAGGO": {
+    "social": {
+      "Instagram": "https://www.instagram.com/stefantaggo"
+    },
+    "logo": "/static/img/bands/stefantaggo.jpg"
+  },
+  "ЦУНАМИ": {
+    "social": {
+      "Instagram (Цунами)": "https://www.instagram.com/t5unami5555/"
+    },
+    "logo": "/static/img/bands/tsunami.jpg"
   }
 }

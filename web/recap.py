@@ -400,7 +400,7 @@ def _stats_for_year(year: int) -> dict:
     except Exception:
         _cached_logo = lambda _b: None     # noqa: E731
         band_info = {}
-    for name, count in band_counts.most_common(12):
+    for name, count in band_counts.most_common(20):
         logo = (band_info.get(name) or {}).get("logo") or _cached_logo(name)
         top_bands.append({"name": name, "count": count, "logo": logo})
 

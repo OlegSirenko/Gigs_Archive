@@ -998,5 +998,29 @@
       "Instagram":"https://www.instagram.com/zvonku_band/"
     },
     "logo":"/static/img/bands/zvonku_band.jpg"
+  },
+  "СТОЛ":{
+    "social":{
+      "Instagram":"https://www.instagram.com/punkstol"
+    },
+    "logo":"/static/img/bands/stol.jpg"
+  },
+  "Tesla":{
+    "social":{
+      "Instagram":"https://www.instagram.com/tesla_330/"
+    },
+    "logo":"/static/img/bands/tesla.jpg"
+  },
+  "KUKURU3A":{
+    "social":{
+      "Instagram":"https://www.instagram.com/kkru3a/"
+    },
+    "logo":"/static/img/bands/kkru3a.jpg"
+  },
+  "DUDAREV":{
+    "social":{
+      "Instagram":"https://www.instagram.com/dudarev.metalband/"
+    },
+    "logo":"/static/img/bands/DUDAREV.jpg"
   }
 }

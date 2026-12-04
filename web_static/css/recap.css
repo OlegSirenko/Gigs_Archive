@@ -82,6 +82,21 @@ main.container { max-width: 100% !important; padding: 0 !important; }
 .scroll-hint-arrow { display: inline-block; animation: recap-bounce 1.4s infinite; }
 @keyframes recap-bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
 
+/* подсказка «внутри секции можно скроллить» — появляется над кнопкой ↓,
+   когда активная секция прокручивается и ещё есть куда листать (управляет JS) */
+.scroll-inside-hint {
+  position: fixed; left: 50%; transform: translateX(-50%) translateY(6px);
+  bottom: calc(var(--panel-pad-bottom) + 3.1rem); z-index: 950;
+  display: inline-flex; align-items: center; gap: .45rem;
+  padding: .45rem 1rem; border-radius: 100px; max-width: min(90vw, 440px);
+  background: rgba(10, 10, 15, .86); border: 1px solid rgba(244, 208, 63, .55);
+  color: var(--recap-gold); font-size: .78rem; font-weight: 700; letter-spacing: .03em;
+  text-align: center; pointer-events: none; backdrop-filter: blur(6px);
+  opacity: 0; visibility: hidden; transition: opacity .3s ease, transform .3s ease, visibility .3s;
+}
+.scroll-inside-hint.is-visible { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+.scroll-inside-arrow { font-size: .95rem; animation: recap-bounce 1.4s infinite; }
+
 /* кнопки навигации: fixed — не «плывут» при скролле (Firefox: overflow:hidden
    панель остаётся scroll-контейнером и утаскивает absolute-детей). Показываем
    кнопки только активной секции. */

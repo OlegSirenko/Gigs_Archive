@@ -28,6 +28,11 @@
   <!-- точка-навигация по панелям (рендерит JS) -->
   <nav class="recap-dots" id="recapDots" aria-label="Разделы"></nav>
 
+  <!-- подсказка «внутри секции можно скроллить» (показывает JS, только когда есть что листать) -->
+  <div class="scroll-inside-hint" id="scrollInsideHint" role="note">
+    <span class="scroll-inside-arrow">↕</span> Внутри странички можно прокручивать
+  </div>
+
   <!-- 1. ОБЛОЖКА -->
   <section class="panel panel-cover" data-title="Обложка">
     <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
@@ -214,7 +219,7 @@
            loading="lazy"
            onerror="this.style.display='none'">
       <h2 class="panel-head">Co-occurrence локальных <em>гигов</em></h2>
-      <p class="panel-sub">Мы посчитали, кто с кем играет на одной афише,
+      <p class="panel-sub">Мы посчитали, кто с кем играет на одной сцене, в одних клубах,
         — и собрали граф сцены: группы, что держатся вместе.</p>
       <a class="net-preview" href="/network"
          aria-label="Открыть интерактивный граф сцены"
@@ -392,6 +397,7 @@
             n.classList.toggle('is-active', k === i);
           });
         });
+        updateInsideHint();
       }
     });
   }, { threshold: 0.6 });
@@ -402,11 +408,42 @@
   }, { threshold: 0.6 });
   root.querySelectorAll('.count').forEach(function (el) { cio.observe(el); });
 
-  // ---- скролл-хинт ----
+  // ---- скролл-хинт (кнопка на обложке) ----
   var hint = document.getElementById('scrollHint');
   if (hint) hint.addEventListener('click', function () {
     if (panels[1]) panels[1].scrollIntoView({ behavior: 'smooth' });
   });
+
+  // ---- подсказка «внутри секции можно скроллить» ----
+  // Показываем, когда активная секция прокручивается и ещё есть что листать.
+  // Обложку (index 0) пропускаем — там уже есть своя подсказка-кнопка.
+  var insideHint = document.getElementById('scrollInsideHint');
+  function currentPanelIndex() {
+    for (var i = 0; i < panels.length; i++) {
+      var r = panels[i].getBoundingClientRect();
+      if (r.top <= window.innerHeight / 2 && r.bottom >= window.innerHeight / 2) return i;
+    }
+    return -1;
+  }
+  function updateInsideHint() {
+    if (!insideHint) return;
+    var i = currentPanelIndex();
+    var show = false;
+    if (i > 0) {
+      var inner = panels[i].querySelector('.panel-inner');
+      if (inner && inner.scrollHeight > inner.clientHeight + 8) {
+        show = inner.scrollTop + inner.clientHeight < inner.scrollHeight - 8;
+      }
+    }
+    insideHint.classList.toggle('is-visible', show);
+  }
+  window.addEventListener('scroll', updateInsideHint, { passive: true });
+  window.addEventListener('resize', updateInsideHint);
+  root.querySelectorAll('.panel-inner').forEach(function (el) {
+    el.addEventListener('scroll', updateInsideHint, { passive: true });
+  });
+  updateInsideHint();
+  setTimeout(updateInsideHint, 500);
 
   // ---- конфетти на обложке ----
   var cv = document.getElementById('confetti');

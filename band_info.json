@@ -984,5 +984,19 @@
       "Instagram":"https://www.instagram.com/avant_garde_quartetto/"
     },
     "logo":"/static/img/bands/avant-garde.jpg"
+  },
+  "deafless":{
+    "social":{
+      "Instagram":"https://www.instagram.com/deafless_",
+      "Telegram": "https://t.me/deafless"
+    },
+    "description": "Группа была переименована 3-го декабря 2026 года. Раньше называлась 'ПНЕВМОНИЯ'",
+    "logo":"/static/img/bands/deafless.jpg"
+  },
+  "ZVONKU":{
+    "social":{
+      "Instagram":"https://www.instagram.com/zvonku_band/"
+    },
+    "logo":"/static/img/bands/zvonku_band.jpg"
   }
 }

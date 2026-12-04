@@ -87,6 +87,28 @@ def _refresh_web_db_throttled() -> None:
         print(f"[web] lazy sync skipped: {exc}")
 
 
+# Cache-busting для /static/css/*: версия = максимальный mtime css-файлов.
+# Так правки стилей (например, показ подписи кнопки на мобильных) подхватываются
+# сразу, без «залипшего» закэшированного recap.css у клиента.
+_asset_v_cache = {"ts": 0.0, "v": "1"}
+
+
+def _asset_version() -> str:
+    now = time.monotonic()
+    if now - _asset_v_cache["ts"] < 60:
+        return _asset_v_cache["v"]
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    css_dir = os.path.join(root, "web_static", "css")
+    v = "1"
+    try:
+        v = str(max(int(os.path.getmtime(os.path.join(css_dir, f)))
+                    for f in os.listdir(css_dir) if f.endswith(".css")))
+    except (OSError, ValueError):
+        pass
+    _asset_v_cache.update(ts=now, v=v)
+    return v
+
+
 def _ctx(request: Request, **extra):
     user = get_current_user(request)
     try:
@@ -94,6 +116,7 @@ def _ctx(request: Request, **extra):
     except Exception:
         cancelled_label = ""
     return {
+        "asset_v": _asset_version(),
         "site_title": settings.site_title,
         "site_name": settings.site_name,
         "site_description": settings.site_description,

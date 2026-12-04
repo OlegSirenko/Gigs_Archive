@@ -4,7 +4,7 @@
 {% block description %}Итоги {{ recap.year }}: {{ recap.totals.approved }} афиш, {{ recap.totals.bands }} групп и {{ recap.totals.contributors }} авторов. Как звучал год на {{ site_name }}.{% endblock %}
 {% block og_title %}Итоги {{ recap.year }} — {{ site_name }}{% endblock %}
 {% block og_description %}{{ recap.totals.approved }} афиш, {{ recap.totals.bands }} групп, {{ recap.totals.contributors }} авторов — итоги года в одном интерактиве.{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/recap.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/recap.css?v={{ asset_v }}">{% endblock %}
 
 {% block header %}
 <!-- Минимальная шапка: только логотип, чтобы не мешать «истории» -->

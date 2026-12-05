@@ -18,7 +18,7 @@
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; overflow-x: hidden; max-width: 100%; }
 body { 
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; 
     background: var(--bg-primary); 
@@ -256,7 +256,11 @@ main.container { padding-top: 100px; padding-bottom: 60px; min-height: 70vh; }
     .section { padding: 4rem 1.5rem; }
     .events-grid, .articles-grid, .grid { grid-template-columns: 1fr; }
     .cta-box { padding: 3rem 1.5rem; }
+    .footer { padding: 2.5rem 1rem; }
     .footer-container { flex-direction: column; text-align: center; }
+    .footer-left { flex-wrap: wrap; justify-content: center; }
+    .footer-links { flex-wrap: wrap; justify-content: center; gap: 1rem 1.5rem; }
+    .footer-links a { overflow-wrap: anywhere; }
 }
 
 

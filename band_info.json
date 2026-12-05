@@ -1043,5 +1043,11 @@
       "Instagram (Цунами)": "https://www.instagram.com/t5unami5555/"
     },
     "logo": "/static/img/bands/tsunami.jpg"
+  },
+  "Hornet": {
+    "social": {
+      "Instagram": "https://www.instagram.com/horn.w40k/"
+    },
+    "logo": "/static/img/bands/horn.jpg"
   }
 }

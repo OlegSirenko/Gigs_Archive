@@ -136,14 +136,35 @@ main.container { max-width: 100% !important; padding: 0 !important; }
 /* поздравление в блоке co-occurrence */
 .congrats { display: block; width: auto; height: auto; max-width: min(420px, 80%); max-height: 34vh; margin: 0 auto 1.2rem; border-radius: 12px; }
 
-/* рост аудитории — статичный график (рамка по размеру картинки) */
-.growth-plot {
-  display: inline-block; margin: 1.8rem auto 0; padding: 0;
-  max-width: 760px; line-height: 0;
+/* рост аудитории — график в стиле plot.png: сетка, оси, бегущая точка */
+.growth-svg {
+  display: block; width: 100%; max-width: 760px; height: auto;
+  margin: 1.6rem auto 0; padding: 0;
   border: 2px solid var(--border-color); border-radius: 16px;
-  background: rgba(0, 0, 0, .28); overflow: hidden;
+  background: rgba(12, 14, 18, .55);
 }
-.growth-plot img { display: block; width: auto; height: auto; max-width: 100%; max-height: 42vh; }
+.growth-grid { stroke: rgba(255, 255, 255, .08); stroke-width: 1; }
+.growth-axis { stroke: rgba(255, 255, 255, .22); stroke-width: 1.5; }
+.growth-tick { fill: var(--text-muted); font-size: 12px; font-weight: 600; text-anchor: end; }
+.growth-tick--hi { fill: var(--recap-gold); }
+.growth-xlabel { fill: var(--text-muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+/* подпись «дата + итог» у текущей точки */
+.growth-anno { fill: var(--text-muted); font-size: 12px; font-weight: 600; letter-spacing: .03em; }
+.growth-anno-now { fill: var(--recap-gold); font-size: 17px; font-weight: 800; }
+.growth-area { fill: url(#grFill); }
+.growth-line { fill: none; stroke: url(#grLine); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.growth-dot { fill: var(--bg-primary); stroke-width: 3; opacity: 0; transition: opacity .4s ease; }
+.growth-dot-start { stroke: var(--recap-purple); }
+.growth-dot-end { stroke: var(--recap-gold); }
+.growth-svg.play .growth-dot-start { opacity: 1; transition-delay: .05s; }
+.growth-svg.play .growth-dot-end { opacity: 1; transition-delay: 2.1s; }
+/* бегущая точка */
+.growth-cursor {
+  fill: var(--recap-gold); stroke: #fff; stroke-width: 2;
+  filter: url(#grGlow); opacity: 0; transition: opacity .3s ease;
+}
+.growth-svg.play .growth-cursor { opacity: 1; }
+.growth-svg.done .growth-cursor { opacity: 0; transition: opacity .4s ease .25s; }
 
 /* уточнение: просмотры считаются на сайте (не в Telegram) */
 .views-note { color: var(--text-muted); font-size: .85rem; }

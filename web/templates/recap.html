@@ -199,12 +199,62 @@
         до <em class="count" data-to="{{ recap.community.subscribers_now }}">0</em> подписчиков.</p>
       <p class="panel-sub"><b>+<span class="count" data-to="{{ recap.community.subscribers_delta }}">0</span></b>
         человек за год — это <b>+{{ recap.community.subscribers_pct }}%</b>.</p>
-      <figure class="growth-plot">
-        <img src="/static/img/recap/plot.png"
-             alt="Рост аудитории за год"
-             loading="lazy"
-             onerror="this.closest('.growth-plot').style.display='none'">
-      </figure>
+      {# График роста в стиле plot.png (тёмный фон, сетка, оси) + анимация:
+         точка бежит по экспоненте от старта к текущему, линия дорисовывается. #}
+      {% set g = recap.community.plot %}
+      <svg class="growth-svg" viewBox="0 0 {{ g.w }} {{ g.h }}" preserveAspectRatio="xMidYMid meet"
+           role="img"
+           aria-label="Рост аудитории: с {{ recap.community.subscribers_start }} до {{ recap.community.subscribers_now }} подписчиков">
+        <defs>
+          <linearGradient id="grFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="rgba(244,208,63,.30)"/>
+            <stop offset="100%" stop-color="rgba(244,208,63,0)"/>
+          </linearGradient>
+          <linearGradient id="grLine" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#9B59B6"/>
+            <stop offset="55%" stop-color="#E74C3C"/>
+            <stop offset="100%" stop-color="#F4D03F"/>
+          </linearGradient>
+          <filter id="grGlow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="6" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          {# клип по X — площадь «заливается» вслед за бегущей точкой #}
+          <clipPath id="grAreaClip">
+            <rect class="growth-area-clip" x="{{ g.x0 }}" y="0" width="0" height="{{ g.h }}"/>
+          </clipPath>
+        </defs>
+
+        <!-- сетка + подписи значений (ось Y) -->
+        {% for ln in g.grid %}
+        <line class="growth-grid" x1="{{ g.x0 }}" y1="{{ ln.y }}" x2="{{ g.x1 }}" y2="{{ ln.y }}"/>
+        <text class="growth-tick{{ ' growth-tick--hi' if ln.top else '' }}" x="{{ g.x0 - 12 }}" y="{{ ln.y + 4 }}">{{ ln.label }}</text>
+        {% endfor %}
+        <!-- оси -->
+        <line class="growth-axis" x1="{{ g.x0 }}" y1="{{ g.y_top }}" x2="{{ g.x0 }}" y2="{{ g.y_bot }}"/>
+        <line class="growth-axis" x1="{{ g.x0 }}" y1="{{ g.y_bot }}" x2="{{ g.x1 }}" y2="{{ g.y_bot }}"/>
+        <!-- подписи оси X -->
+        <text class="growth-xlabel" x="{{ g.x0 }}" y="{{ g.h - 12 }}" text-anchor="start">старт</text>
+        <text class="growth-xlabel" x="{{ g.x1 }}" y="{{ g.h - 12 }}" text-anchor="end">сейчас</text>
+
+        <!-- площадь + линия в клипе по X: раскрываются слева-направо за бегущей точкой -->
+        <g clip-path="url(#grAreaClip)">
+          <polygon class="growth-area"
+                   points="{{ g.x0 }},{{ g.y_bot }} {% for p in g.points %}{{ p[0] }},{{ p[1] }} {% endfor %}{{ g.x1 }},{{ g.y_bot }}"/>
+          <polyline class="growth-line" points="{% for p in g.points %}{{ p[0] }},{{ p[1] }} {% endfor %}"/>
+        </g>
+
+        <!-- маркеры крайних точек -->
+        <circle class="growth-dot growth-dot-start" cx="{{ g.x0 }}" cy="{{ g.start_y }}" r="5"/>
+        <circle class="growth-dot growth-dot-end" cx="{{ g.x1 }}" cy="{{ g.end_y }}" r="5"/>
+
+        <!-- бегущая точка -->
+        <circle class="growth-cursor" cx="{{ g.x0 }}" cy="{{ g.start_y }}" r="7"/>
+
+        <!-- подпись: сегодняшняя дата + итог подписчиков (у текущей точки) -->
+        <text class="growth-anno" x="{{ g.x1 }}" y="26" text-anchor="end">сегодня, {{ recap.community.date_label }}</text>
+        <text class="growth-anno-now" x="{{ g.x1 }}" y="48" text-anchor="end">{{ recap.community.now_label }} подписчиков</text>
+      </svg>
       {% endif %}
     </div>
   </section>
@@ -407,6 +457,49 @@
     entries.forEach(function (e) { if (e.isIntersecting) { animate(e.target); cio.unobserve(e.target); } });
   }, { threshold: 0.6 });
   root.querySelectorAll('.count').forEach(function (el) { cio.observe(el); });
+
+  // ---- анимация графика роста: точка бежит по экспоненте от старта к текущему,
+  //      линия и площадь раскрываются за ней (клип по X) ----
+  var gsvg = root.querySelector('.growth-svg');
+  if (gsvg) {
+    var gcur = gsvg.querySelector('.growth-cursor');
+    var gclip = gsvg.querySelector('.growth-area-clip');
+    var gline = gsvg.querySelector('.growth-line');
+    var gpts = (gline && gline.getAttribute('points') || '').trim().split(/\s+/).map(function (s) {
+      var a = s.split(','); return { x: parseFloat(a[0]), y: parseFloat(a[1]) };
+    });
+    var x0 = gpts.length ? gpts[0].x : 0;
+    function cursorAt(p) {                       // p: 0..1 равномерно по X (по индексу точки)
+      var f = p * (gpts.length - 1);
+      var i = Math.max(0, Math.min(Math.floor(f), gpts.length - 2));
+      var u = f - i, a = gpts[i], b = gpts[i + 1];
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+    }
+    function playGrowth() {
+      gsvg.classList.add('play');
+      if (!gcur || gpts.length < 2) return;
+      var dur = 2200, t0 = null;
+      function frame(now) {
+        if (t0 === null) t0 = now;
+        var p = Math.min((now - t0) / dur, 1);
+        var pt = cursorAt(p);
+        gcur.setAttribute('cx', pt.x.toFixed(1));
+        gcur.setAttribute('cy', pt.y.toFixed(1));
+        if (gclip) gclip.setAttribute('width', Math.max(0, pt.x - x0).toFixed(1));
+        if (p < 1) requestAnimationFrame(frame);
+        else gsvg.classList.add('done');
+      }
+      requestAnimationFrame(frame);
+    }
+    var gio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        playGrowth();
+        gio.disconnect();
+      });
+    }, { threshold: 0.35 });
+    gio.observe(gsvg);
+  }
 
   // ---- скролл-хинт (кнопка на обложке) ----
   var hint = document.getElementById('scrollHint');

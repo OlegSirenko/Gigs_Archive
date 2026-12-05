@@ -252,6 +252,51 @@ def _channel_subscribers() -> int | None:
     return _SUBS_CACHE["value"]
 
 
+def _growth_curve(start: int, now: int, k: float = 3.0) -> dict:
+    """Данные графика роста аудитории ``start -> now`` для SVG (стиль plot.png).
+
+    Telegram истории подписчиков не отдаёт — есть только два достоверных
+    значения: старт (config) и текущее (Bot API ``getChatMemberCount``).
+    Между ними строим экспоненциальную интерполяцию; фронтенд ведёт точку
+    по кривой от старта к текущему значению, дорисовывая линию за ней.
+
+    Координаты в системе viewBox ``W x H`` (пиксели SVG).
+    """
+    import math
+    W, H = 720, 320
+    x0, x1 = 76, W - 24                # отступ слева — под подписи оси Y
+    y_top, y_bot = 58, H - 46          # запас сверху — под подпись «дата + итог»
+    n = 72
+    span = (now - start) or 1          # 0-деления избегаем: делим на 1
+    denom = math.exp(k) - 1.0
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        v = start + span * (math.exp(k * t) - 1.0) / denom
+        frac = (v - start) / span       # 0..1 высота
+        x = x0 + (x1 - x0) * t
+        y = y_bot - (y_bot - y_top) * frac
+        pts.append([round(x, 1), round(y, 1)])
+
+    def fmt(v: int) -> str:
+        return f"{v:,}".replace(",", "\u00a0")
+
+    # 5 горизонтальных линий сетки + подписи значений оси Y (start..now)
+    grid = []
+    for j in range(5):
+        fr = j / 4.0
+        grid.append({
+            "y": round(y_bot - (y_bot - y_top) * fr, 1),
+            "label": fmt(round(start + span * fr)),
+            "top": j == 4,             # верхняя (== текущее значение) — акцентная
+        })
+    return {
+        "w": W, "h": H, "x0": x0, "x1": x1, "y_top": y_top, "y_bot": y_bot,
+        "points": pts, "start_y": pts[0][1], "end_y": pts[-1][1],
+        "grid": grid,
+    }
+
+
 def _community_growth() -> dict:
     """Subscriber growth of the community (start vs. now)."""
     start = int(getattr(settings, "community_start_subscribers", 158))
@@ -265,6 +310,10 @@ def _community_growth() -> dict:
         "subscribers_now": now_count,
         "subscribers_delta": delta,
         "subscribers_pct": pct,
+        # подпись на графике: сегодняшняя дата + итог подписчиков
+        "date_label": time.strftime("%d.%m.%Y"),
+        "now_label": f"{now_count:,}".replace(",", "\u00a0"),
+        "plot": _growth_curve(start, now_count),
     }
 
 

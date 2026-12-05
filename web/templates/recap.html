@@ -182,7 +182,7 @@
         </li>
         {% endfor %}
       </ol>
-      <p class="panel-sub"><a class="recap-link" href="/network">Посмотреть граф сцены →</a></p>
+      <p class="panel-sub"><a class="recap-link" href="/network">Посмотреть карту сцены →</a></p>
       {% else %}
       <p class="panel-sub">Недостаточно данных о группах за этот год.</p>
       {% endif %}
@@ -222,10 +222,10 @@
       <p class="panel-sub">Мы посчитали, кто с кем играет на одной сцене, в одних клубах,
         — и собрали граф сцены: группы, что держатся вместе.</p>
       <a class="net-preview" href="/network"
-         aria-label="Открыть интерактивный граф сцены"
-         title="Открыть интерактивный граф →">
+         aria-label="Открыть интерактивную карту сцены"
+         title="Открыть интерактивную карту →">
         <img src="/static/img/recap/network.png"
-             alt="Граф сцены: группы и совместные концерты"
+             alt="Карта сцены: группы и совместные концерты"
              loading="lazy"
              onerror="this.closest('.net-preview').style.display='none'">
       </a>
@@ -234,7 +234,7 @@
         <li><b class="count" data-to="{{ recap.network.edges }}">0</b><span>связей</span></li>
         {% if recap.network.communities %}<li><b class="count" data-to="{{ recap.network.communities }}">0</b><span>тусовок</span></li>{% endif %}
       </ul>
-      <p class="panel-sub"><a class="recap-link" href="/network">Открыть граф сцены →</a></p>
+      <p class="panel-sub"><a class="recap-link" href="/network">Открыть карту сцены →</a></p>
     </div>
   </section>
 

@@ -38,6 +38,7 @@ from sqlalchemy import (
     String,
     Text,
     create_engine,
+    event,
 )
 from sqlalchemy.orm import (declarative_base, lazyload, relationship,
                             sessionmaker)
@@ -174,10 +175,28 @@ class WebPoster(Base):
 
 # ============ Engine / session (bot's shared SQLite file) ============
 
+def _sqlite_pragmas(dbapi_conn, _record):
+    """Journal/WAL + busy timeout for every new SQLite connection.
+
+    Without WAL SQLite takes an exclusive lock for the whole database on any
+    write (e.g. the view_count bump in GET /posters/{id}), and a second
+    uvicorn worker — or two threads of one worker — failing to get the lock
+    immediately raises "database is locked" (HTTP 500 under load).
+    WAL lets readers proceed during a write; busy_timeout makes a blocked
+    writer wait instead of erroring out.
+    """
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA busy_timeout=15000")
+    cur.execute("PRAGMA synchronous=NORMAL")
+    cur.close()
+
+
 engine = create_engine(
     settings.database_url,
     connect_args={"check_same_thread": False},
 )
+event.listen(engine, "connect", _sqlite_pragmas)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False,
                             expire_on_commit=False)
 
@@ -188,6 +207,7 @@ web_engine = create_engine(
     settings.web_database_url,
     connect_args={"check_same_thread": False},
 )
+event.listen(web_engine, "connect", _sqlite_pragmas)
 WebSessionLocal = sessionmaker(bind=web_engine, autocommit=False,
                                autoflush=False, expire_on_commit=False)
 

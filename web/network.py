@@ -97,6 +97,13 @@ NET_OPTIONS = {
 # на случай правки текста поста без изменения счётчиков).
 _CACHE = {"sig": None, "ts": 0.0, "data": None}
 CACHE_TTL = int(os.environ.get("NETWORK_CACHE_SECONDS", "300"))
+# Одновременные промахи кэша не должны запускать N пересборок: сборка под локом,
+# остальные потоки ждут и переиспользуют свежий результат (single-flight).
+_BUILD_LOCK = threading.Lock()
+# Подпись данных дороже, чем кажется (SELECT-агрегат + 4 stat). Не считаем её
+# на каждый поллинг /api/network/version — держим результат SIG_TTL секунд.
+_SIG_CACHE = {"ts": 0.0, "value": ""}
+SIG_TTL = int(os.environ.get("NETWORK_SIG_SECONDS", "15"))
 
 
 # ==========================================
@@ -500,9 +507,16 @@ def _build_data():
 
 def _signature() -> str:
     """Дешёвый признак «данные изменились»: агрегаты по web_posters + mtime
-    вспомогательных JSON. Дёшево вызывать часто (один SELECT + 3 stat),
-    поэтому новые посты подхватываются почти сразу, а тяжёлая пересборка
-    запускается только когда действительно что-то поменялось."""
+    вспомогательных JSON. Новые посты подхватываются почти сразу, а тяжёлая
+    пересборка запускается только когда действительно что-то поменялось.
+
+    Результат кэшируется на ``SIG_TTL`` секунд: страница /network поллит
+    /api/network/version каждые 30с с каждой открытой вкладки, и без мемо
+    каждый полл бил бы SQL-агрегатом по web_posters.
+    """
+    now = time.monotonic()
+    if _SIG_CACHE["value"] and (now - _SIG_CACHE["ts"]) < SIG_TTL:
+        return _SIG_CACHE["value"]
     parts = []
     db_path = settings.web_database_path
     try:
@@ -522,7 +536,9 @@ def _signature() -> str:
             parts.append(str(os.path.getmtime(path)))
         except OSError:
             parts.append("0")
-    return ";".join(parts)
+    sig = ";".join(parts)
+    _SIG_CACHE.update(ts=now, value=sig)
+    return sig
 
 
 def _content_version(data) -> str:
@@ -542,16 +558,25 @@ def build_network_data(force=False):
     прошёл CACHE_TTL. В ответе есть ``version`` — его опрашивает страница
     /network, чтобы автоматически подхватывать новые посты.
     """
+    def fresh(now):
+        """Отдаёт кэш, если он валиден (данные не менялись и TTL не истёк)."""
+        sig = _signature()
+        if (not force and _CACHE["data"] is not None
+                and sig == _CACHE["sig"]
+                and (now - _CACHE["ts"]) < CACHE_TTL):
+            return sig, _CACHE["data"]
+        return sig, None
+
     now = time.monotonic()
-    sig = _signature()
-    if (not force and _CACHE["data"] is not None
-            and sig == _CACHE["sig"]
-            and (now - _CACHE["ts"]) < CACHE_TTL):
-        data = _CACHE["data"]
-    else:
-        data = _build_data()
-        data["version"] = _content_version(data)
-        _CACHE.update(sig=sig, ts=now, data=data)
+    sig, data = fresh(now)
+    if data is None:
+        # single-flight: одна пересборка на всех ждущих, остальные переиспользуют
+        with _BUILD_LOCK:
+            sig, data = fresh(time.monotonic())   # повторная проверка под локом
+            if data is None:
+                data = _build_data()
+                data["version"] = _content_version(data)
+                _CACHE.update(sig=sig, ts=time.monotonic(), data=data)
     # фоново докачиваем логотипы из соцсетей (не блокирует ответ)
     _schedule_logo_fetch(data.get("band_info") or {})
     return data

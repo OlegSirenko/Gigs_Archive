@@ -28,3 +28,7 @@ logs/
 /web_static/uploads/*
 /web_static/img/watermarks/*
 
+
+# SQLite WAL sidecar files
+*.db-wal
+*.db-shm

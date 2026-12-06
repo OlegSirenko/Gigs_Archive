@@ -383,7 +383,7 @@ def network_page(request: Request):
     _refresh_web_db_throttled()
     from web.network import build_network_data
     data = build_network_data()
-    return templates.TemplateResponse(request, "network.html", _ctx(
+    resp = templates.TemplateResponse(request, "network.html", _ctx(
         request,
         nodes_json=_json_for_script(data["nodes"]),
         edges_json=_json_for_script(data["edges"]),
@@ -394,6 +394,9 @@ def network_page(request: Request):
         version_json=_json_for_script(data["version"]),
         net_stats=data["stats"],
     ))
+    # страница не персонализирована — даём браузеру/прокси короткий кэш
+    resp.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+    return resp
 
 
 # ---- Auto-refresh API for /network (page polls these two endpoints) --------
@@ -430,12 +433,15 @@ def recap_page(request: Request, year: int | None = Query(None)):
     _refresh_web_db_throttled()
     from web.recap import build_recap
     data = build_recap(year=year)
-    return templates.TemplateResponse(request, "recap.html", _ctx(
+    resp = templates.TemplateResponse(request, "recap.html", _ctx(
         request,
         recap=data,
         recap_json=_json_for_script(data),
         page_title=f"Итоги {data['year']}",
     ))
+    # страница не персонализирована — короткий общий кэш сглаживает всплески
+    resp.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+    return resp
 
 
 @router.get("/api/poster-image/{poster_id}")

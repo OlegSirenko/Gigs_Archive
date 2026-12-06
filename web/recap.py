@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from collections import Counter
 
@@ -44,6 +45,9 @@ REASON_LABELS = {
 # Simple in-memory cache (one entry per year); cheap to rebuild.
 _CACHE = {}          # year -> (ts, data)
 CACHE_TTL = int(os.environ.get("RECAP_CACHE_SECONDS", "300"))
+# Одновременные промахи кэша не должны запускать N пересборок: сборка под
+# локом, остальные потоки ждут и переиспользуют свежий результат (single-flight).
+_BUILD_LOCK = threading.Lock()
 
 # Live subscriber count is fetched from the Bot API (getChatMemberCount) and
 # cached separately — it changes slowly and the call must not run per-request.
@@ -530,7 +534,13 @@ def build_recap(year: int | None = None, force: bool = False) -> dict:
     if not force and cached and (now - cached[0]) < CACHE_TTL:
         return cached[1]
 
-    data = _stats_for_year(year)
-    data["available_years"] = years
-    _CACHE[year] = (now, data)
-    return data
+    # single-flight: первая нить собирает, остальные ждут и берут готовое
+    with _BUILD_LOCK:
+        now = time.monotonic()
+        cached = _CACHE.get(year)
+        if not force and cached and (now - cached[0]) < CACHE_TTL:
+            return cached[1]
+        data = _stats_for_year(year)
+        data["available_years"] = years
+        _CACHE[year] = (now, data)
+        return data

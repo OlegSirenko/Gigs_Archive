@@ -25,6 +25,7 @@ import io
 import os
 import sqlite3
 import threading
+import time
 from datetime import datetime
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -48,10 +49,36 @@ LABEL_KEY_EN = "cancelled_label_en"
 _lock = threading.RLock()
 
 
+# One read connection per thread. Opening a new connection per call used to
+# cost ~0.05 ms and happened 10+ times per page (once per poster card, see
+# is_cancelled()) — under load that dominated the CPU profile.
+_tls = threading.local()
+
+
 def _sqlite_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(settings.web_database_path)
+    path = settings.web_database_path
+    conn = getattr(_tls, "conn", None)
+    if conn is not None and getattr(_tls, "path", None) == path:
+        return conn
+    if conn is not None:
+        conn.close()
+    conn = sqlite3.connect(path)
     conn.execute(SETTINGS_TABLE_DDL)
+    _tls.conn, _tls.path = conn, path
     return conn
+
+
+# Cache of cancel flags + admin label. Both are read for every poster card, so
+# hitting SQLite (and re-running the DDL check) per card was the main CPU cost
+# of rendering a page. Invalidate on write; TTL covers rows written by other
+# processes (the bot never writes these tables, sync does — see set_cancelled).
+_CACHE_TTL = 5.0
+_cache = {"cancelled": None, "cancelled_ts": 0.0, "settings": {}, "settings_ts": 0.0}
+
+
+def _invalidate_cache():
+    _cache["cancelled"] = None
+    _cache["settings"].clear()
 
 
 def init_web_settings():
@@ -63,16 +90,22 @@ def init_web_settings():
 
 
 def get_setting(key: str, default: str | None = None) -> str | None:
+    now = time.monotonic()
+    if now - _cache["settings_ts"] > _CACHE_TTL:
+        _cache["settings"].clear()
+        _cache["settings_ts"] = now
+    if key in _cache["settings"]:
+        return _cache["settings"][key]
     try:
-        with _lock, _sqlite_conn() as conn:
-            row = conn.execute(
+        with _lock:
+            row = _sqlite_conn().execute(
                 "SELECT value FROM web_settings WHERE key = ?", (key,)
             ).fetchone()
     except sqlite3.Error:
         return default
-    if row is None or not str(row[0]).strip():
-        return default
-    return str(row[0]).strip()
+    value = default if row is None or not str(row[0]).strip() else str(row[0]).strip()
+    _cache["settings"][key] = value
+    return value
 
 
 def set_setting(key: str, value: str):
@@ -85,6 +118,7 @@ def set_setting(key: str, value: str):
             (key, value.strip(), datetime.now().isoformat(timespec="seconds")),
         )
         conn.commit()
+    _invalidate_cache()
 
 
 def get_cancelled_label(language: str | None = None) -> str:
@@ -112,16 +146,8 @@ def get_cancelled_label(language: str | None = None) -> str:
 # ---------------------------------------------------------------------------
 
 def is_cancelled(poster_id: int) -> bool:
-    """True if the event is marked cancelled in the web DB."""
-    try:
-        with _lock, _sqlite_conn() as conn:
-            row = conn.execute(
-                "SELECT is_cancelled FROM web_posters WHERE id = ?",
-                (int(poster_id),),
-            ).fetchone()
-    except sqlite3.Error:
-        return False
-    return bool(row and row[0])
+    """True if the event is marked cancelled in the web DB (cached, see above)."""
+    return int(poster_id) in cancelled_ids()
 
 
 def set_cancelled(poster_id: int, cancelled: bool):
@@ -147,18 +173,24 @@ def set_cancelled(poster_id: int, cancelled: bool):
                  now if cancelled else None),
             )
         conn.commit()
+    _invalidate_cache()
     if not cancelled:
         delete_cached_render(poster_id)
 
 
 def cancelled_ids() -> set[int]:
-    """All cancelled poster ids (used to annotate lists in one query)."""
+    """All cancelled poster ids (one cached query instead of one per card)."""
+    now = time.monotonic()
+    if _cache["cancelled"] is not None and now - _cache["cancelled_ts"] <= _CACHE_TTL:
+        return _cache["cancelled"]
     try:
-        with _lock, _sqlite_conn() as conn:
-            return {int(r[0]) for r in conn.execute(
+        with _lock:
+            ids = {int(r[0]) for r in _sqlite_conn().execute(
                 "SELECT id FROM web_posters WHERE is_cancelled = 1")}
     except sqlite3.Error:
         return set()
+    _cache["cancelled"], _cache["cancelled_ts"] = ids, now
+    return ids
 
 
 def get_web_poster_for_render(poster_id: int):

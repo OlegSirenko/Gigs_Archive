@@ -10,7 +10,7 @@ import re
 from datetime import datetime
 
 from sqlalchemy.orm import noload
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -27,7 +27,7 @@ from web.cancelled_images import (LABEL_KEY_EN, LABEL_KEY_RU,
                                   get_setting, is_cancelled, set_setting)
 from web.database import (ModerationStatus, Poster, WebPoster, get_session,
                           get_web_session, set_poster_cancelled,
-                          sync_web_posters)
+                          set_poster_verified, sync_web_posters)
 from web.helpers import slugify, unique_slug
 from web.image_storage import (
     UPLOADS_URL_PREFIX,
@@ -227,6 +227,33 @@ def dashboard(request: Request, q: str = "", only_cancelled: int = 0):
                                            cancelled_total=cancelled_total,
                                            synced_total=synced_total,
                                            msg=_flash(request)))
+
+
+@router.get("/verification")
+def event_verification_page(request: Request, only_unverified: int = 1):
+    require_admin(request)
+    with get_web_session() as ws:
+        query = ws.query(WebPoster)
+        if only_unverified:
+            query = query.filter(WebPoster.is_verified.is_(False))
+        events = (query.order_by(WebPoster.event_date.desc().nullslast(),
+                                 WebPoster.id.desc()).limit(300).all())
+        unverified_total = (ws.query(WebPoster)
+                            .filter(WebPoster.is_verified.is_(False)).count())
+    return templates.TemplateResponse(
+        request, "admin/verification.html",
+        _ctx(request, events=events, only_unverified=only_unverified,
+             unverified_total=unverified_total, msg=_flash(request)),
+    )
+
+
+@router.post("/posters/{poster_id}/verification")
+def set_event_verification(request: Request, poster_id: int,
+                           verified: bool = Form(...)):
+    require_admin(request)
+    if not set_poster_verified(poster_id, verified):
+        raise HTTPException(status_code=404, detail="Event not found")
+    return RedirectResponse("/admin/verification", status_code=303)
 
 
 # ---------------- Events: cancel / uncancel / sync (web DB only) ----------------

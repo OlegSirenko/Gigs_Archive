@@ -1,0 +1,63 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Проверка событий — админ {{ site_title }}{% endblock %}
+{% block content %}
+
+<div class="page-head row">
+  <h1>Проверка событий</h1>
+  <span class="muted">Непроверенных: {{ unverified_total }}</span>
+</div>
+
+{% if msg %}<p class="flash flash-ok">{{ msg }}</p>{% endif %}
+
+<form method="get" action="/admin/verification" class="row"
+      style="gap:.5rem;margin-bottom:.75rem">
+  <label for="verification-filter">Показывать:</label>
+  <select id="verification-filter" name="only_unverified">
+    <option value="1" {% if only_unverified %}selected{% endif %}>Непроверенные</option>
+    <option value="0" {% if not only_unverified %}selected{% endif %}>Все события</option>
+  </select>
+  <button class="btn btn-small" type="submit">Показать</button>
+</form>
+
+{% if events %}
+<table class="table">
+  <thead>
+    <tr><th>#</th><th>Описание</th><th>Дата события</th><th>Проверка</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for e in events %}
+    <tr>
+      <td class="muted">{{ e.id }}</td>
+      <td>
+        <a href="/posters/{{ e.id }}" target="_blank" rel="noopener noreferrer">
+          {{ (e.caption or '') | firstline | truncate(90, true) or '— без текста —' }}
+        </a>
+      </td>
+      <td class="muted">{{ e.event_date | ru_date if e.event_date else '—' }}</td>
+      <td>
+        {% if e.is_verified %}
+          <span class="badge badge-ok">проверено</span>
+        {% else %}
+          <span class="badge badge-draft">ожидает</span>
+        {% endif %}
+      </td>
+      <td class="actions">
+        <form method="post" action="/admin/posters/{{ e.id }}/verification">
+          <input type="hidden" name="verified" value="{{ 'false' if e.is_verified else 'true' }}">
+          <button class="btn btn-small {{ 'btn-danger' if e.is_verified else 'btn-primary' }}"
+                  type="submit">
+            {{ 'Снять проверку' if e.is_verified else 'Подтвердить' }}
+          </button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">
+  {% if only_unverified %}Все события проверены.{% else %}В веб-базе пока нет событий.{% endif %}
+</p>
+{% endif %}
+
+{% endblock %}

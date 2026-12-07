@@ -16,8 +16,8 @@ Three separate SQLite files, three engines/sessions:
         caption       poster text
         event_date    date of the event
         is_cancelled  boolean, default False
-     The bot never touches this file; the admin panel marks events cancelled
-     here, and the watermark renderer reads it from here.
+        is_verified   boolean, default False
+     The bot never touches this file; the admin panel manages event state here.
 
 NOTE: we do NOT import db.models (it pulls in the bot's pydantic config which
 requires BOT_TOKEN etc.). Instead we re-declare the needed tables here.
@@ -126,9 +126,8 @@ class Poster(Base):
 class WebPoster(Base):
     """Lightweight copy of an approved event, stored in the WEB database.
 
-    Only the columns the site actually needs. `is_cancelled` is the single
-    piece of state the admin panel can toggle for an event; everything else
-    about the event itself still comes from the bot's read-only DB.
+    Event content is mirrored from the bot's read-only DB; cancellation and
+    verification state are managed by the web admin panel.
     """
 
     __tablename__ = "web_posters"
@@ -142,6 +141,8 @@ class WebPoster(Base):
     caption = Column(Text, nullable=True)                 # poster text
     event_date = Column(DateTime, nullable=True, index=True)  # date of event
     is_cancelled = Column(Boolean, nullable=False, default=False, index=True)
+    is_verified = Column(Boolean, nullable=False, default=False,
+                         server_default="0")
     cancelled_at = Column(DateTime, nullable=True)        # when it was marked
 
     # --- convenience attributes for the watermark renderer & templates ---
@@ -221,6 +222,17 @@ def init_web_db():
     # checkfirst=True: идемпотентно — не падать, если таблица уже создана
     # (например, при повторном вызове init_web_db в том же процессе).
     WebPoster.__table__.create(bind=web_engine, checkfirst=True)
+    with web_engine.begin() as conn:
+        columns = {
+            row[1] for row in conn.exec_driver_sql(
+                "PRAGMA table_info(web_posters)"
+            ).fetchall()
+        }
+        if "is_verified" not in columns:
+            conn.exec_driver_sql(
+                "ALTER TABLE web_posters ADD COLUMN "
+                "is_verified BOOLEAN NOT NULL DEFAULT 0"
+            )
 
 
 @contextmanager
@@ -250,8 +262,8 @@ def sync_web_posters() -> int:
     """Copy newly APPROVED events from the bot DB into the web DB.
 
     Only approved posters are mirrored, and only with the columns the site
-    needs (id / photo refs / caption / event_date). New rows always get
-    is_cancelled = False; rows that already exist keep their cancel state.
+    needs (id / photo refs / caption / event_date). New     rows get false cancellation/verification state; existing admin state is
+    preserved while mirrored content is refreshed.
     Returns the number of rows added. Called on app startup and from the
     admin panel ("Синхронизировать" button); safe to call as often as you like.
     """
@@ -273,8 +285,7 @@ def sync_web_posters() -> int:
             )
         for pid, file_id, chat_id, msg_id, caption, event_date in rows:
             if pid in known:
-                # Keep the mirrored text/date fresh, but NEVER touch
-                # is_cancelled — that flag belongs to the web DB alone.
+                # Keep event content fresh without overwriting admin state.
                 wconn.execute(
                     "UPDATE web_posters SET photo_file_id = ?,"
                     " channel_chat_id = ?, channel_message_id = ?, caption = ?,"
@@ -312,3 +323,14 @@ def set_poster_cancelled(poster_id: int, cancelled: bool):
         delete_cached_render(int(poster_id))
     except Exception:
         pass
+
+
+def set_poster_verified(poster_id: int, verified: bool) -> bool:
+    """Set verification state for an event already mirrored to the web DB."""
+    with get_web_session() as s:
+        row = s.get(WebPoster, int(poster_id))
+        if row is None:
+            return False
+        row.is_verified = bool(verified)
+        s.commit()
+        return True

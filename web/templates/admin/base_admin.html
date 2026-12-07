@@ -19,6 +19,7 @@
     <nav>
       <a href="/" target="_blank">Сайт ↗</a>
       <a href="/admin" class="{{ 'active' if request.url.path in ('/admin', '/admin/') }}">Обзор</a>
+      <a href="/admin/verification" class="{{ 'active' if request.url.path.startswith('/admin/verification') }}">Проверка событий</a>
       <a href="/admin/articles/new" class="{{ 'active' if request.url.path.endswith('/new') }}">Новая статья</a>
       <a href="/admin/admins" class="{{ 'active' if request.url.path.startswith('/admin/admins') }}">Админы</a>
       <a href="/admin/settings" class="{{ 'active' if request.url.path.startswith('/admin/settings') }}">Настройки</a>

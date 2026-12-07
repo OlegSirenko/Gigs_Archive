@@ -202,6 +202,7 @@ def _load_band_info():
         entry["logo"] = logo
         entry["social"] = {str(k): str(v) for k, v in social.items() if v}
         entry["description"] = str(data.get("description") or "").strip()
+        entry["is_cover"] = bool(data.get("is_cover", False))
         info[key] = entry
     return info
 
@@ -315,6 +316,7 @@ def _build_data():
     band_mentions = Counter()
     edge_metadata = defaultdict(list)   # (b1, b2) sorted -> [ {date, link, note?} ]
     node_metadata = defaultdict(list)   # band -> [ {date, link, note?} ]
+    events = []
     exclusion_hits = 0
 
     db_path = settings.web_database_path
@@ -325,7 +327,8 @@ def _build_data():
                 cursor = conn.cursor()
                 rows = cursor.execute(
                     """
-                    SELECT id, caption, event_date, channel_chat_id, channel_message_id
+                    SELECT id, caption, event_date, channel_chat_id,
+                           channel_message_id, is_verified
                     FROM web_posters
                     WHERE COALESCE(is_cancelled, 0) = 0
                     """
@@ -336,20 +339,22 @@ def _build_data():
         print(f"[network] БД не найдена: {db_path}")
 
     for row in rows:
-        post_id, caption, event_date, chat_id, msg_id = row
+        post_id, caption, event_date, chat_id, msg_id, is_verified = row
         if not caption:
             continue
 
         clean_post = strip_html(caption)
         found_bands = []
+        event_date_iso = ""
 
         date_str = "Дата не указана"
         if event_date:
             try:
-                dt = datetime.strptime(str(event_date)[:10], '%Y-%m-%d')
+                event_date_iso = str(event_date)[:10]
+                dt = datetime.strptime(event_date_iso, '%Y-%m-%d')
                 date_str = dt.strftime('%d.%m.%Y')
             except ValueError:
-                pass
+                event_date_iso = ""
 
         # Публичная ссылка вида https://t.me/GigsArchive/1380
         link = ""
@@ -379,13 +384,29 @@ def _build_data():
                              clean_post, re.IGNORECASE):
                     found_bands.append(canonical)
                     band_mentions[canonical] += 1
-                    node_metadata[canonical].append({'date': date_str, 'link': link})
+                    node_metadata[canonical].append({
+                        'date': date_str, 'event_date': event_date_iso,
+                        'event_id': post_id, 'link': link,
+                    })
                     break
 
         unique_bands = list(set(found_bands))
+        if unique_bands:
+            events.append({
+                "id": post_id,
+                "date": date_str,
+                "event_date": event_date_iso,
+                "description": clean_post,
+                "link": link,
+                "groups": sorted(unique_bands),
+                "is_verified": bool(is_verified),
+            })
         if len(unique_bands) >= 2:
             for b1, b2 in itertools.combinations(sorted(unique_bands), 2):
-                edge_metadata[(b1, b2)].append({'date': date_str, 'link': link})
+                edge_metadata[(b1, b2)].append({
+                    'date': date_str, 'event_date': event_date_iso,
+                    'event_id': post_id, 'link': link,
+                })
 
     # ---- Ручные связи ----
     for edge in manual_edges:
@@ -493,6 +514,7 @@ def _build_data():
         "edges": edges,
         "node_metadata": dict(node_metadata),
         "edge_metadata": edge_metadata_json,
+        "events": events,
         "band_info": band_info,
         "options": NET_OPTIONS,
         "stats": {
@@ -524,7 +546,9 @@ def _signature() -> str:
             with sqlite3.connect(db_path) as conn:
                 row = conn.execute(
                     "SELECT COUNT(*), COALESCE(MAX(id), 0),"
-                    " COALESCE(SUM(is_cancelled), 0) FROM web_posters"
+                    " COALESCE(SUM(is_cancelled), 0),"
+                    " COALESCE(SUM(is_verified), 0),"
+                    " COALESCE(SUM(id * is_verified), 0) FROM web_posters"
                 ).fetchone()
                 parts.append("|".join(str(x) for x in row))
         else:
@@ -545,7 +569,7 @@ def _content_version(data) -> str:
     """Короткий хеш содержимого графа. Клиент опрашивает его и обновляет
     картинку только когда узлы/связи реально изменились."""
     h = hashlib.md5()
-    for key in ("nodes", "edges", "band_info"):
+    for key in ("nodes", "edges", "events", "band_info"):
         h.update(json.dumps(data[key], sort_keys=True,
                             ensure_ascii=False).encode("utf-8"))
     return h.hexdigest()[:12]

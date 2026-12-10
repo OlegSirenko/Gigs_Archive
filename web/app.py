@@ -3,7 +3,7 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 from web.config import settings
 from web.articles_db import articles_db_path, init_articles_db
@@ -59,6 +59,33 @@ def create_app() -> FastAPI:
     
     # Mount static files with proper configuration
     app.mount("/static", StaticFiles(directory=static_dir, check_dir=False), name="static")
+
+    # Secret /Underground_guide page: original venue photos and logos.
+    underground_media_dir = os.path.join(os.path.dirname(__file__), "..", "GigsTest_Static")
+    if os.path.isdir(underground_media_dir):
+        app.mount(
+            "/underground-media",
+            StaticFiles(directory=underground_media_dir, check_dir=False),
+            name="underground_media",
+        )
+
+    # ------------------------------------------------------------------
+    # Secret static page: /Underground_guide
+    # Not linked from the site, not in sitemap, noindex header + meta.
+    # HTML/CSS/JS live in web_static/underground/.
+    # ------------------------------------------------------------------
+    @app.get("/Underground_guide", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/Underground_guide/", response_class=HTMLResponse, include_in_schema=False)
+    async def underground_guide():
+        page = os.path.join(static_dir, "underground", "index.html")
+        return FileResponse(
+            page,
+            media_type="text/html",
+            headers={
+                "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",
+                "Cache-Control": "no-cache",
+            },
+        )
 
     templates_dir = os.path.join(os.path.dirname(__file__), "templates")
     templates = Jinja2Templates(directory=templates_dir)

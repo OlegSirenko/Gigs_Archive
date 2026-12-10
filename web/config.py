@@ -154,6 +154,14 @@ class WebSettings:
         # Public Telegram channel username (links are built as https://t.me/<name>)
         self.telegram_channel = os.environ.get("TELEGRAM_CHANNEL", "GigsArchive")
 
+        # --- Скрытая тестовая карта /network_test ---
+        # По умолчанию включена, но нигде не linked и закрыта от индексации.
+        # NETWORK_TEST_KEY (если задан) превращает URL в /network_test?key=...
+        self.network_test_enabled = os.environ.get(
+            "NETWORK_TEST_ENABLED", "1").strip().lower() not in (
+                "0", "false", "no", "off", "")
+        self.network_test_key = os.environ.get("NETWORK_TEST_KEY", "").strip()
+
         # --- Community growth (shown on /recap) ---
         # Where the Telegram audience started and where it is now. ``start`` is
         # a fixed historical fact; ``now`` is only a fallback — when the Bot API

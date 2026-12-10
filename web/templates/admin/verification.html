@@ -2,62 +2,522 @@
 {% block title %}Проверка событий — админ {{ site_title }}{% endblock %}
 {% block content %}
 
-<div class="page-head row">
+<style>
+  .verif-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .verif-head h1 { margin: 0; }
+  .verif-counts { display: flex; gap: .5rem; flex-wrap: wrap; margin-left: auto; }
+  .verif-count {
+    display: inline-flex; align-items: baseline; gap: .35rem;
+    padding: .35rem .7rem; border: 1px solid var(--border-color);
+    background: rgba(0,0,0,.22); font-size: .8rem; color: var(--muted);
+  }
+  .verif-count b { color: var(--gold); font-size: 1rem; font-weight: 500; }
+  .verif-tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin: 1rem 0; }
+  .verif-tab {
+    padding: .5rem .85rem; border: 2px solid var(--border-color);
+    color: var(--paper); text-decoration: none; font-size: .82rem;
+    background: var(--ink); text-transform: uppercase; letter-spacing: .04em;
+  }
+  .verif-tab.active, .verif-tab:hover { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+  .verif-tab .n { opacity: .65; margin-left: .3rem; }
+
+  .swipe-app { max-width: 760px; margin: 0 auto; }
+  .deck-wrap { position: relative; height: min(60vh, 590px); min-height: 380px; margin: 0 0 1rem; }
+  .deck { position: absolute; inset: 0; perspective: 1200px; }
+  .swipe-card {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    background: #171721; color: var(--paper); border: 2px solid var(--border-color);
+    box-shadow: 8px 10px 0 rgba(0,0,0,.5); padding: 1.1rem 1.25rem;
+    overflow: hidden; touch-action: none; will-change: transform;
+    transform-origin: 50% 95%; user-select: none;
+  }
+  .swipe-card.next { transform: translateY(12px) scale(.965); opacity: .55; }
+  .swipe-card.third { transform: translateY(24px) scale(.93); opacity: .28; }
+  .swipe-card.dragging { transition: none; cursor: grabbing; }
+  .swipe-card.settling { transition: transform .25s ease-out; }
+  .swipe-card.leaving { transition: transform .22s ease-in, opacity .22s; }
+  .card-verdict {
+    position: absolute; top: 1.4rem; padding: .25rem .7rem;
+    font-family: var(--font-stencil); font-size: 1.3rem; letter-spacing: .1em;
+    border: 3px solid currentColor; opacity: 0; pointer-events: none; z-index: 3;
+  }
+  .card-verdict.approve { left: 1.4rem; color: var(--green); transform: rotate(-8deg); }
+  .card-verdict.decline { right: 1.4rem; color: var(--red); transform: rotate(8deg); }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; border-bottom: 2px dashed var(--border-color); padding-bottom: .7rem; }
+  .card-date { font-family: var(--font-stencil); font-size: 1.55rem; color: var(--gold); line-height: 1.1; }
+  .card-place { font-size: .85rem; color: var(--muted); margin-top: .25rem; }
+  .card-id { font-size: .72rem; color: var(--muted); text-align: right; line-height: 1.5; }
+  .card-body { overflow-y: auto; padding: .35rem .1rem 0; flex: 1; }
+  .card-desc { white-space: pre-wrap; line-height: 1.5; font-size: .92rem; margin: .65rem 0 .8rem; }
+  .card-warning { color: var(--red); font-size: .8rem; border-left: 3px solid var(--red); padding-left: .55rem; margin: .4rem 0; }
+  .card-label { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: .8rem 0 .35rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .chip {
+    display: inline-block; padding: .25rem .55rem; border: 1px solid var(--border-color);
+    background: rgba(244,208,63,.08); color: var(--paper); font-size: .8rem;
+  }
+  .chip.cover { border-color: var(--gold); color: var(--gold); }
+  details.raw-text { margin-top: .8rem; }
+  details.raw-text summary { cursor: pointer; color: var(--muted); font-size: .78rem; }
+  details.raw-text pre { white-space: pre-wrap; font: inherit; font-size: .8rem; color: var(--muted); max-height: 9rem; overflow: auto; }
+  .card-link { margin-top: .8rem; font-size: .8rem; }
+  .card-link a { color: var(--purple); }
+  .status-badge { display: inline-block; padding: .2rem .5rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; border: 1px solid currentColor; }
+  .status-badge.approved { color: var(--green); }
+  .status-badge.declined { color: var(--red); }
+  .status-badge.pending { color: var(--gold); }
+
+  .swipe-actions { display: flex; justify-content: center; gap: .7rem; flex-wrap: wrap; }
+  .swipe-btn {
+    min-width: 150px; padding: .8rem 1rem; border: 2px solid var(--border-color);
+    background: var(--ink); color: var(--paper); cursor: pointer;
+    font-family: var(--font-stencil); font-size: .95rem; letter-spacing: .05em;
+    text-transform: uppercase; box-shadow: 4px 4px 0 rgba(0,0,0,.5);
+  }
+  .swipe-btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .swipe-btn:disabled { opacity: .35; cursor: default; }
+  .swipe-btn.decline { border-color: var(--red); color: var(--red); }
+  .swipe-btn.decline:hover:not(:disabled) { background: var(--red); color: #fff; }
+  .swipe-btn.approve { border-color: var(--green); color: var(--green); }
+  .swipe-btn.approve:hover:not(:disabled) { background: var(--green); color: var(--ink); }
+  .swipe-btn.undo { border-color: var(--border-color); color: var(--muted); }
+  .swipe-hint { text-align: center; color: var(--muted); font-size: .75rem; margin-top: .8rem; }
+  .deck-empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; gap: .6rem;
+    border: 2px dashed var(--border-color); color: var(--muted); padding: 1rem;
+  }
+  .deck-empty[hidden] { display: none; }
+  #verif-toast {
+    position: fixed; left: 50%; bottom: 1.2rem; transform: translate(-50%, 20px);
+    background: var(--ink); color: var(--paper); border: 2px solid var(--border-color);
+    padding: .55rem 1rem; font-size: .85rem; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; z-index: 5000;
+  }
+  #verif-toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #verif-toast.ok { border-color: var(--green); color: var(--green); }
+  #verif-toast.err { border-color: var(--red); color: var(--red); }
+  @media (max-width: 720px) {
+    .verif-counts { margin-left: 0; }
+    .deck-wrap { height: min(56vh, 520px); min-height: 360px; }
+    .swipe-card { padding: .9rem .9rem; }
+    .card-date { font-size: 1.2rem; }
+    .swipe-btn { min-width: 0; flex: 1; padding: .7rem .5rem; font-size: .78rem; }
+  }
+</style>
+
+<div class="page-head verif-head">
   <h1>Проверка событий</h1>
-  <span class="muted">Непроверенных: {{ unverified_total }}</span>
+  <div class="verif-counts">
+    <span class="verif-count">В очереди <b id="count-pending">{{ counts.pending }}</b></span>
+    <span class="verif-count">Принято <b id="count-approved">{{ counts.approved }}</b></span>
+    <span class="verif-count">Отклонено <b id="count-declined">{{ counts.declined }}</b></span>
+  </div>
 </div>
 
 {% if msg %}<p class="flash flash-ok">{{ msg }}</p>{% endif %}
 
-<form method="get" action="/admin/verification" class="row"
-      style="gap:.5rem;margin-bottom:.75rem">
-  <label for="verification-filter">Показывать:</label>
-  <select id="verification-filter" name="only_unverified">
-    <option value="1" {% if only_unverified %}selected{% endif %}>Непроверенные</option>
-    <option value="0" {% if not only_unverified %}selected{% endif %}>Все события</option>
-  </select>
-  <button class="btn btn-small" type="submit">Показать</button>
-</form>
+<div class="verif-tabs">
+  <a class="verif-tab {{ 'active' if source == 'archive' and status == 'pending' }}"
+     href="/admin/verification?status=pending">Очередь <span class="n">{{ counts.pending }}</span></a>
+  <a class="verif-tab {{ 'active' if source == 'archive' and status == 'approved' }}"
+     href="/admin/verification?status=approved">Принятые <span class="n">{{ counts.approved }}</span></a>
+  <a class="verif-tab {{ 'active' if source == 'archive' and status == 'declined' }}"
+     href="/admin/verification?status=declined">Отклонённые <span class="n">{{ counts.declined }}</span></a>
+  <a class="verif-tab {{ 'active' if source == 'posters' }}"
+     href="/admin/verification?source=posters">Новые посты <span class="n">{{ unverified_total }}</span></a>
+</div>
 
-{% if events %}
-<table class="table">
-  <thead>
-    <tr><th>#</th><th>Описание</th><th>Дата события</th><th>Проверка</th><th></th></tr>
-  </thead>
-  <tbody>
-  {% for e in events %}
-    <tr>
-      <td class="muted">{{ e.id }}</td>
-      <td>
-        <a href="/posters/{{ e.id }}" target="_blank" rel="noopener noreferrer">
-          {{ (e.caption or '') | firstline | truncate(90, true) or '— без текста —' }}
-        </a>
-      </td>
-      <td class="muted">{{ e.event_date | ru_date if e.event_date else '—' }}</td>
-      <td>
-        {% if e.is_verified %}
-          <span class="badge badge-ok">проверено</span>
-        {% else %}
-          <span class="badge badge-draft">ожидает</span>
-        {% endif %}
-      </td>
-      <td class="actions">
-        <form method="post" action="/admin/posters/{{ e.id }}/verification">
-          <input type="hidden" name="verified" value="{{ 'false' if e.is_verified else 'true' }}">
-          <button class="btn btn-small {{ 'btn-danger' if e.is_verified else 'btn-primary' }}"
-                  type="submit">
-            {{ 'Снять проверку' if e.is_verified else 'Подтвердить' }}
-          </button>
-        </form>
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% if source == 'posters' %}
+  <p class="muted" style="margin-bottom:.75rem">
+    Свежие посты из бота. Старый AI-архив проверяется во вкладке «Очередь».
+  </p>
+  <form method="get" action="/admin/verification" class="row" style="gap:.5rem;margin-bottom:.75rem">
+    <input type="hidden" name="source" value="posters">
+    <label for="verification-filter">Показывать:</label>
+    <select id="verification-filter" name="only_unverified">
+      <option value="1" {% if only_unverified %}selected{% endif %}>Непроверенные</option>
+      <option value="0" {% if not only_unverified %}selected{% endif %}>Все события</option>
+    </select>
+    <button class="btn btn-small" type="submit">Показать</button>
+  </form>
+  {% if events %}
+  <table class="table">
+    <thead><tr><th>#</th><th>Описание</th><th>Дата события</th><th>Проверка</th><th></th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr>
+        <td class="muted">{{ e.id }}</td>
+        <td><a href="/posters/{{ e.id }}" target="_blank" rel="noopener noreferrer">{{ (e.caption or '') | firstline | truncate(90, true) or '— без текста —' }}</a></td>
+        <td class="muted">{{ e.event_date | ru_date if e.event_date else '—' }}</td>
+        <td>{% if e.is_verified %}<span class="badge badge-ok">проверено</span>{% else %}<span class="badge badge-draft">ожидает</span>{% endif %}</td>
+        <td class="actions">
+          <form method="post" action="/admin/posters/{{ e.id }}/verification">
+            <input type="hidden" name="verified" value="{{ 'false' if e.is_verified else 'true' }}">
+            <button class="btn btn-small {{ 'btn-danger' if e.is_verified else 'btn-primary' }}" type="submit">{{ 'Снять проверку' if e.is_verified else 'Подтвердить' }}</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">{% if only_unverified %}Все новые посты проверены.{% else %}В веб-базе пока нет новых постов.{% endif %}</p>
+  {% endif %}
 {% else %}
-<p class="empty">
-  {% if only_unverified %}Все события проверены.{% else %}В веб-базе пока нет событий.{% endif %}
-</p>
+  <div class="swipe-app" id="swipe-app" data-status="{{ status }}">
+    <div class="deck-wrap">
+      <div class="deck" id="deck" aria-live="polite"></div>
+      <div class="deck-empty" id="deck-empty" hidden>
+        <strong id="empty-title">Очередь пуста</strong>
+        <span id="empty-note">Все сырые события проверены.</span>
+        <a class="verif-tab" href="/admin/verification?status=approved">Посмотреть принятые</a>
+      </div>
+    </div>
+    <div class="swipe-actions">
+      <button type="button" class="swipe-btn decline" id="btn-decline" {% if status != 'pending' %}disabled{% endif %}>← Отклонить</button>
+      <button type="button" class="swipe-btn undo" id="btn-undo" {% if status != 'pending' %}disabled{% endif %}>↩ Вернуть</button>
+      <button type="button" class="swipe-btn approve" id="btn-approve" {% if status != 'pending' %}disabled{% endif %}>Принять →</button>
+    </div>
+    <p class="swipe-hint">
+      {% if status == 'pending' %}
+        Перетащите карточку вправо, чтобы принять, влево — чтобы отклонить. Клавиши ← → тоже работают, Ctrl+Z — отменить.
+      {% else %}
+        Это уже проверенные события. Кнопка «Вернуть в очередь» снимает решение.
+      {% endif %}
+    </p>
+  </div>
+  <script id="initial-queue" type="application/json">{{ queue_json | safe }}</script>
 {% endif %}
 
+{% endblock %}
+
+{% block scripts %}
+{% if source == 'archive' %}
+<script>
+(function () {
+  const app = document.getElementById('swipe-app');
+  const status = app.dataset.status;
+  const isPending = status === 'pending';
+  const deck = document.getElementById('deck');
+  const empty = document.getElementById('deck-empty');
+  const emptyTitle = document.getElementById('empty-title');
+  const emptyNote = document.getElementById('empty-note');
+  const btnApprove = document.getElementById('btn-approve');
+  const btnDecline = document.getElementById('btn-decline');
+  const btnUndo = document.getElementById('btn-undo');
+  const toast = document.createElement('div');
+  toast.id = 'verif-toast';
+  document.body.appendChild(toast);
+  let toastTimer = null;
+
+  let items = [];
+  try {
+    items = JSON.parse(document.getElementById('initial-queue').textContent || '[]');
+  } catch (e) { items = []; }
+  let undoStack = [];
+  let busy = false;
+  let currentOffset = items.length;
+
+  const coverNames = new Set();
+
+  function showToast(text, kind) {
+    clearTimeout(toastTimer);
+    toast.textContent = text;
+    toast.className = 'show ' + (kind || '');
+    toastTimer = setTimeout(function () { toast.className = ''; }, 2200);
+  }
+
+  function formatDate(value) {
+    if (!value) return 'Дата не указана';
+    const d = new Date(value + 'T00:00:00Z');
+    if (isNaN(d.getTime())) return value;
+    return d.toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC'});
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function makeCard(item, depth) {
+    const card = el('article', 'swipe-card' + (depth === 1 ? ' next' : depth === 2 ? ' third' : ''));
+    card.dataset.id = item.id;
+    card.dataset.depth = depth;
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-label', 'Событие ' + item.id);
+
+    const verdictApprove = el('div', 'card-verdict approve', 'ПРИНЯТЬ');
+    const verdictDecline = el('div', 'card-verdict decline', 'ОТКЛОНИТЬ');
+    card.append(verdictApprove, verdictDecline);
+
+    const top = el('div', 'card-top');
+    const left = el('div');
+    left.appendChild(el('div', 'card-date', formatDate(item.date)));
+    if (item.place) left.appendChild(el('div', 'card-place', '📍 ' + item.place));
+    const right = el('div', 'card-id');
+    right.appendChild(el('div', 'status-badge ' + (item.status || 'pending'),
+      item.status === 'approved' ? 'принято' : item.status === 'declined' ? 'отклонено' : 'ожидает'));
+    right.appendChild(el('div', 'card-id', 'ID ' + item.id));
+    if (item.message_time) right.appendChild(el('div', 'card-id', item.message_time.replace('T', ' ').slice(0, 16)));
+    top.append(left, right);
+
+    const body = el('div', 'card-body');
+    if (!item.groups || !item.groups.length) {
+      body.appendChild(el('p', 'card-warning', 'AI не распознал ни одной группы — проверьте пост перед принятием.'));
+    }
+    if (!item.date) {
+      body.appendChild(el('p', 'card-warning', 'Дата события не распознана — событие не попадёт на таймлайн.'));
+    }
+    if (item.is_digest) {
+      body.appendChild(el('p', 'card-warning', 'Похоже на дайджест: группы из разных концертов. Такое событие не создаёт связи в графе.'));
+    }
+    if (item.graph_eligible === false && item.date && (item.groups || []).length && !item.is_digest) {
+      body.appendChild(el('p', 'card-warning', 'Событие не попадёт в граф — проверьте группы и дату.'));
+    }
+    const desc = String(item.description || '').trim();
+    body.appendChild(el('p', 'card-desc', desc || '— без описания —'));
+
+    body.appendChild(el('div', 'card-label', 'Группы · ' + (item.groups || []).length));
+    const chips = el('div', 'chips');
+    (item.groups || []).forEach(function (group) {
+      chips.appendChild(el('span', 'chip' + (coverNames.has(group) ? ' cover' : ''), group));
+    });
+    body.appendChild(chips);
+
+    if (item.photo_text && item.photo_text.trim()) {
+      const details = el('details', 'raw-text');
+      details.appendChild(el('summary', '', 'Текст с афиши / OCR'));
+      details.appendChild(el('pre', '', item.photo_text.trim()));
+      body.appendChild(details);
+    }
+
+    const linkWrap = el('p', 'card-link');
+    if (item.link) {
+      const a = el('a', '', 'Открыть исходный пост ↗');
+      a.href = item.link;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      linkWrap.appendChild(a);
+    }
+    body.appendChild(linkWrap);
+    card.append(top, body);
+    return card;
+  }
+
+  function renderDeck() {
+    deck.innerHTML = '';
+    if (!items.length) {
+      empty.hidden = false;
+      emptyTitle.textContent = isPending ? 'Очередь пуста' : 'Список пуст';
+      emptyNote.textContent = isPending
+        ? 'Все сырые события проверены. Принятые можно посмотреть во вкладке «Принятые».'
+        : 'Событий с этим статусом нет.';
+      btnApprove.disabled = btnDecline.disabled = !isPending;
+      btnUndo.disabled = !isPending || !undoStack.length;
+      return;
+    }
+    empty.hidden = true;
+    if (!isPending) {
+      // В архиве принятых/отклонённых карточки не свайпаются: это список
+      // для пересмотра. Показываем по одной, чтобы не плодить экраны.
+      const card = makeCard(items[0], 0);
+      card.appendChild(makeReturnButton(items[0]));
+      deck.appendChild(card);
+      btnApprove.disabled = btnDecline.disabled = true;
+      btnUndo.disabled = true;
+      return;
+    }
+    // Кладём следующие карточки под низ, чтобы получилась колода.
+    const depth = Math.min(2, items.length - 1);
+    for (let index = depth; index >= 0; index -= 1) {
+      const card = makeCard(items[index], index);
+      deck.appendChild(card);
+    }
+    const top = deck.querySelector('.swipe-card[data-depth="0"]');
+    if (top) attachDrag(top, items[0]);
+    btnApprove.disabled = btnDecline.disabled = busy;
+    btnUndo.disabled = busy || !undoStack.length;
+  }
+
+  function makeReturnButton(item) {
+    const wrap = el('div', 'swipe-actions');
+    wrap.style.marginTop = '.9rem';
+    const button = el('button', 'swipe-btn undo', '↩ Вернуть в очередь');
+    button.type = 'button';
+    button.addEventListener('click', function () { act(item, 'pending'); });
+    wrap.appendChild(button);
+    return wrap;
+  }
+
+  function attachDrag(card, item) {
+    let startX = 0, startY = 0, dx = 0, dy = 0, dragging = false;
+    const approve = card.querySelector('.card-verdict.approve');
+    const decline = card.querySelector('.card-verdict.decline');
+
+    card.addEventListener('pointerdown', function (event) {
+      if (busy || event.button !== 0) return;
+      dragging = true;
+      startX = event.clientX;
+      startY = event.clientY;
+      dx = dy = 0;
+      card.classList.add('dragging');
+      try { card.setPointerCapture(event.pointerId); } catch (e) {}
+    });
+
+    card.addEventListener('pointermove', function (event) {
+      if (!dragging) return;
+      dx = event.clientX - startX;
+      dy = event.clientY - startY;
+      const rotation = Math.max(-14, Math.min(14, dx / 14));
+      card.style.transform = 'translate(' + dx + 'px,' + dy * 0.35 + 'px) rotate(' + rotation + 'deg)';
+      approve.style.opacity = Math.max(0, Math.min(1, dx / 90));
+      decline.style.opacity = Math.max(0, Math.min(1, -dx / 90));
+    });
+
+    function finish(commit) {
+      if (!dragging) return;
+      dragging = false;
+      card.classList.remove('dragging');
+      card.classList.add('settling');
+      if (commit && Math.abs(dx) > 95) {
+        const decision = dx > 0 ? 'approved' : 'declined';
+        card.classList.add('leaving');
+        const out = dx > 0 ? 1 : -1;
+        card.style.transform = 'translate(' + (out * 620) + 'px,' + dy * 0.2 +
+          'px) rotate(' + (out * 20) + 'deg)';
+        card.style.opacity = '0';
+        setTimeout(function () { act(item, decision); }, 170);
+        return;
+      }
+      card.style.transform = '';
+      approve.style.opacity = 0;
+      decline.style.opacity = 0;
+      setTimeout(function () { card.classList.remove('settling'); }, 260);
+    }
+
+    card.addEventListener('pointerup', function () { finish(true); });
+    card.addEventListener('pointercancel', function () { finish(false); });
+    card.addEventListener('dragstart', function (event) { event.preventDefault(); });
+  }
+
+  async function postDecision(item, decision) {
+    const response = await fetch('/admin/verification/archive/' + item.id, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({decision: decision}),
+    });
+    if (!response.ok) {
+      let detail = 'HTTP ' + response.status;
+      try { detail = (await response.json()).detail || detail; } catch (e) {}
+      throw new Error(detail);
+    }
+    return response.json();
+  }
+
+  function updateCounts(counts) {
+    if (!counts) return;
+    document.getElementById('count-pending').textContent = counts.pending;
+    document.getElementById('count-approved').textContent = counts.approved;
+    document.getElementById('count-declined').textContent = counts.declined;
+  }
+
+  async function act(item, decision) {
+    if (busy) return;
+    busy = true;
+    btnApprove.disabled = btnDecline.disabled = true;
+    try {
+      const data = await postDecision(item, decision);
+      updateCounts(data.counts);
+      if (isPending) {
+        const index = items.findIndex(function (x) { return x.id === item.id; });
+        if (index !== -1) items.splice(index, 1);
+        if (decision !== 'pending') undoStack.push({item: item, decision: decision});
+        if (undoStack.length > 20) undoStack.shift();
+        renderDeck();
+        if (items.length < 3) await fetchMore();
+        showToast(decision === 'approved' ? '✓ Принято' : decision === 'declined' ? '✕ Отклонено' : '↩ Возвращено', 'ok');
+      } else {
+        // В списке принятых/отклонённых после «Вернуть» просто убираем карточку.
+        items.shift();
+        renderDeck();
+        if (items.length < 2) await fetchMore();
+        showToast('↩ Возвращено в очередь', 'ok');
+      }
+    } catch (error) {
+      showToast('Ошибка: ' + error.message, 'err');
+      renderDeck();
+    } finally {
+      busy = false;
+      renderDeck();
+    }
+  }
+
+  async function fetchMore() {
+    // busy здесь не проверяем: fetchMore вызывается из act(), где busy=true.
+    try {
+      // offset=0: очередь pending уже уменьшилась, поэтому первые 24 —
+      // это и есть следующие непроверенные события. Так мы не пропускаем
+      // строки после каждого свайпа.
+      const url = '/admin/verification/queue?status=' + encodeURIComponent(status) + '&offset=0&limit=24';
+      const response = await fetch(url, {cache: 'no-store'});
+      if (!response.ok) return;
+      const data = await response.json();
+      updateCounts(data.counts);
+      const known = new Set(items.map(function (x) { return x.id; }));
+      (data.items || []).forEach(function (item) {
+        if (!known.has(item.id)) items.push(item);
+      });
+      currentOffset = data.offset || items.length;
+      if (items.length) renderDeck();
+    } catch (e) { /* следующий свайп попробует снова */ }
+  }
+
+  async function undoLast() {
+    if (!undoStack.length || busy) return;
+    const last = undoStack.pop();
+    busy = true;
+    try {
+      const data = await postDecision(last.item, 'pending');
+      updateCounts(data.counts);
+      if (!items.some(function (x) { return x.id === last.item.id; })) {
+        last.item.status = 'pending';
+        last.item.is_verified = false;
+        last.item.is_declined = false;
+        items.unshift(last.item);
+      }
+      showToast('↩ Решение отменено', 'ok');
+    } catch (error) {
+      undoStack.push(last);
+      showToast('Ошибка: ' + error.message, 'err');
+    } finally {
+      busy = false;
+      renderDeck();
+    }
+  }
+
+  btnApprove.addEventListener('click', function () {
+    if (items.length) act(items[0], 'approved');
+  });
+  btnDecline.addEventListener('click', function () {
+    if (items.length) act(items[0], 'declined');
+  });
+  btnUndo.addEventListener('click', undoLast);
+
+  document.addEventListener('keydown', function (event) {
+    if (!isPending || busy || event.target.matches('input, textarea, select')) return;
+    if (event.key === 'ArrowRight') { event.preventDefault(); btnApprove.click(); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); btnDecline.click(); }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault(); undoLast();
+    }
+  });
+
+  renderDeck();
+  if (!items.length) fetchMore();
+})();
+</script>
+{% endif %}
 {% endblock %}

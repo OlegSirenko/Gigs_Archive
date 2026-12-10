@@ -1,9 +1,11 @@
+import hmac
 import os
 import time
 import json
 from datetime import datetime, timedelta
-from fastapi import APIRouter, BackgroundTasks, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse  # <-- ДОБАВЬТЕ RedirectResponse
+from fastapi import (APIRouter, BackgroundTasks, Body, HTTPException, Query,
+                     Request)
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import or_
 from sqlalchemy.orm import joinedload, noload
@@ -11,8 +13,8 @@ from sqlalchemy.orm import joinedload, noload
 from web.articles_db import Article, get_article_session
 from web.auth import get_current_user
 from web.config import settings
-from web.database import (ModerationStatus, Poster, User, get_session,
-                          sync_web_posters)
+from web.database import (GroupComment, ModerationStatus, Poster, User,
+                          get_session, get_web_session, sync_web_posters)
 from web.cancelled_images import (cancelled_image_url, get_cancelled_label,
                                   is_cancelled, render_and_cache)
 from web.helpers import attach_cancel_flags, render_body
@@ -376,27 +378,139 @@ def _json_for_script(obj) -> str:
     return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
+# ---------------- Комментарии к группам (карточка на /network) ----------------
+_COMMENT_RATE = {}          # ip -> [timestamps]
+_COMMENT_RATE_LOCK = __import__("threading").Lock()
+_COMMENT_RATE_LIMIT = 5     # не больше N комментариев...
+_COMMENT_RATE_WINDOW = 300  # ...за 5 минут с одного IP
+
+
+def _comment_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+@router.get("/api/group-comments")
+def get_group_comments(group: str = Query(..., min_length=1, max_length=160)):
+    """Visible comments for one group, newest last (chat order)."""
+    with get_web_session() as s:
+        rows = (s.query(GroupComment)
+                .filter(GroupComment.group_name == group,
+                        GroupComment.is_visible.is_(True))
+                .order_by(GroupComment.created_at.asc(),
+                          GroupComment.id.asc())
+                .limit(100).all())
+        return {"comments": [{
+            "id": row.id,
+            "group": row.group_name,
+            "author_name": row.author_name,
+            "text": row.text,
+            "datetime": (row.created_at.isoformat()
+                         if row.created_at else ""),
+        } for row in rows]}
+
+
+@router.post("/api/group-comments")
+def add_group_comment(request: Request, payload: dict = Body(...)):
+    """Add a public comment to a group card.
+
+    No accounts on the public site, so we keep the barrier low: honeypot +
+    simple per-IP throttle. The record is stored immediately and can be hidden
+    later through ``is_visible``."""
+    group = str(payload.get("group") or "").strip()
+    author = " ".join(str(payload.get("author_name") or "").split())
+    text = str(payload.get("text") or "").replace("\x00", "").strip()
+    # Honeypot: обычный пользователь это поле не видит и не заполняет.
+    if str(payload.get("website") or "").strip():
+        return {"ok": True}
+    if not group or len(group) > 160:
+        return JSONResponse({"detail": "Некорректная группа"}, status_code=400)
+    if not 2 <= len(author) <= 60:
+        return JSONResponse({"detail": "Имя: от 2 до 60 символов"},
+                            status_code=400)
+    if not 2 <= len(text) <= 2000:
+        return JSONResponse({"detail": "Текст: от 2 до 2000 символов"},
+                            status_code=400)
+
+    ip = _comment_ip(request)
+    now = time.time()
+    with _COMMENT_RATE_LOCK:
+        history = [t for t in _COMMENT_RATE.get(ip, []) if now - t < _COMMENT_RATE_WINDOW]
+        if len(history) >= _COMMENT_RATE_LIMIT:
+            return JSONResponse({"detail": "Слишком много комментариев. "
+                                           "Попробуйте через несколько минут."},
+                                status_code=429)
+        history.append(now)
+        _COMMENT_RATE[ip] = history
+        if len(_COMMENT_RATE) > 5000:
+            _COMMENT_RATE.clear()
+            _COMMENT_RATE[ip] = history
+
+    with get_web_session() as s:
+        row = GroupComment(group_name=group, author_name=author, text=text,
+                           is_visible=True)
+        s.add(row)
+        s.commit()
+        s.refresh(row)
+        return {"ok": True, "comment": {
+            "id": row.id,
+            "group": row.group_name,
+            "author_name": row.author_name,
+            "text": row.text,
+            "datetime": (row.created_at.isoformat()
+                         if row.created_at else ""),
+        }}
+
+
 @router.get("/network")
-def network_page(request: Request):
+def _network_response(request: Request, test_mode: bool = False):
+    """Общий рендер /network и скрытого /network_test."""
     # Новые одобренные посты сначала попадают в posters_web.db (throttled sync),
     # затем граф видит изменившуюся подпись и пересобирается (см. web/network.py).
     _refresh_web_db_throttled()
     from web.network import build_network_data
     data = build_network_data()
-    resp = templates.TemplateResponse(request, "network.html", _ctx(
+    return templates.TemplateResponse(request, "network.html", _ctx(
         request,
         nodes_json=_json_for_script(data["nodes"]),
         edges_json=_json_for_script(data["edges"]),
-        node_metadata_json=_json_for_script(data["node_metadata"]),
-        edge_metadata_json=_json_for_script(data["edge_metadata"]),
         events_json=_json_for_script(data.get("events", [])),
+        communities_json=_json_for_script(data.get("communities", [])),
         band_info_json=_json_for_script(data.get("band_info", {})),
         options_json=_json_for_script(data["options"]),
         version_json=_json_for_script(data["version"]),
         net_stats=data["stats"],
+        test_mode=test_mode,
     ))
+
+
+@router.get("/network")
+def network_page(request: Request):
+    resp = _network_response(request, False)
     # страница не персонализирована — даём браузеру/прокси короткий кэш
     resp.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+    return resp
+
+
+@router.get("/network_test")
+def network_test_page(request: Request, key: str = ""):
+    """Скрытая тестовая карта.
+
+    Не linked из навигации и sitemap, отдаёт noindex. Если задан
+    NETWORK_TEST_KEY — требует ?key=<secret>; иначе доступна только по
+    неочевидному URL и не индексируется.
+    """
+    if not settings.network_test_enabled:
+        raise HTTPException(status_code=404, detail="Not Found")
+    expected = settings.network_test_key
+    if expected and not hmac.compare_digest(key, expected):
+        # 404, а не 403: не подтверждаем существование скрытой страницы.
+        raise HTTPException(status_code=404, detail="Not Found")
+    resp = _network_response(request, True)
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     return resp
 
 
@@ -421,9 +535,8 @@ def network_data():
         "version": data["version"],
         "nodes": data["nodes"],
         "edges": data["edges"],
-        "node_metadata": data["node_metadata"],
-        "edge_metadata": data["edge_metadata"],
         "events": data.get("events", []),
+        "communities": data.get("communities", []),
         "band_info": data.get("band_info", {}),
         "stats": data["stats"],
     }

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Карта сцены — {{ site_name }}{% endblock %}
+{% block robots %}{% if test_mode %}noindex, nofollow, noarchive{% else %}index, follow{% endif %}{% endblock %}
+{% block title %}{% if test_mode %}TEST · {% endif %}Карта групп — {{ site_name }}{% endblock %}
 {% block description %}Интерактивная карта: какие группы играли вместе. Узлы — группы, связи — совместные концерты.{% endblock %}
-{% block og_title %}Карта сцены — {{ site_name }}{% endblock %}
+{% block og_title %}Карта групп — {{ site_name }}{% endblock %}
 
 {% block content %}
 <link rel="stylesheet" href="/static/css/vis-network.css">
@@ -13,11 +14,14 @@
         padding: 0 !important;
         min-height: 0 !important;
     }
-    :root { --nav-h: 72px; }
+    :root {
+        --nav-h: 72px;
+        --controls-h: 92px;
+    }
 
     #mynetwork {
         position: fixed;
-        top: var(--nav-h); left: 0; right: 0; bottom: 105px;
+        top: var(--nav-h); left: 0; right: 0; bottom: var(--controls-h);
         background: var(--ink);
     }
     #mynetwork canvas { background: var(--ink) !important; }
@@ -26,11 +30,13 @@
         border: 2px solid var(--border-color) !important;
         font-family: var(--font-type) !important;
         white-space: pre-line;
+        max-width: 300px;
     }
 
+    /* ---------- Левая панель: группы ---------- */
     #left-panel {
         position: fixed; top: calc(var(--nav-h) + 12px); left: 10px; width: 280px;
-        max-height: 80vh; overflow-y: auto;
+        max-height: 72vh; overflow-y: auto;
         background: rgba(20, 20, 29, .96); color: var(--paper);
         padding: 15px; border: 2px solid var(--border-color); border-radius: 2px;
         z-index: 1000; font-family: var(--font-type);
@@ -39,9 +45,11 @@
     #left-panel h2 {
         margin: 0 0 12px; font-family: var(--font-stencil); font-size: 1rem;
         color: var(--gold); letter-spacing: .05em; text-transform: uppercase;
+        display: flex; justify-content: space-between; gap: 8px;
     }
+    #band-total { color: var(--muted); font-family: var(--font-type); font-size: 12px; }
     #search-input {
-        width: 100%; padding: 10px; margin-bottom: 15px; border-radius: 2px;
+        width: 100%; padding: 10px; margin-bottom: 12px; border-radius: 2px;
         border: 2px solid var(--border-color); background: var(--ink); color: var(--paper);
         box-sizing: border-box; font-size: 14px; font-family: var(--font-type);
     }
@@ -49,23 +57,30 @@
     #search-input:focus { outline: none; border-color: var(--gold); }
     #band-list { list-style: none; padding: 0; margin: 0; }
     #band-list li {
-        padding: 10px; cursor: pointer; border-bottom: 1px dashed rgba(244, 208, 63, .15);
+        padding: 9px 8px; cursor: pointer; border-bottom: 1px dashed rgba(244, 208, 63, .15);
         font-size: 14px; transition: background .15s, color .15s;
-        display: flex; justify-content: space-between; gap: 8px;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
     #band-list li:hover { background: var(--gold); color: var(--ink); }
-    .band-count { color: var(--muted); font-size: 12px; }
+    #band-list li.active {
+        background: rgba(244, 208, 63, .16);
+        color: var(--gold);
+        border-left: 3px solid var(--gold);
+    }
+    #band-list li.active .band-count { color: var(--gold); }
+    .band-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .band-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+    .band-count { color: var(--muted); font-size: 12px; flex: 0 0 auto; }
     #band-list li:hover .band-count { color: var(--ink); }
-
+    /* ---------- Правая панель: карточка ---------- */
     #info-panel {
         position: fixed; top: calc(var(--nav-h) + 12px); right: 10px; width: 350px;
-        max-height: 80vh; overflow-y: auto;
-        background: rgba(20, 20, 29, .96); color: var(--paper);
+        max-height: 72vh; overflow-y: auto;
+        background: rgba(20, 20, 29, .97); color: var(--paper);
         padding: 20px; border: 2px solid var(--border-color); border-radius: 2px;
         display: none; z-index: 1000; font-family: var(--font-type);
         box-shadow: 5px 6px 0 rgba(0, 0, 0, .55);
     }
-    /* Шапка панели: [логотип] Название ......... ✖ — всё в одну строку */
     .panel-head {
         display: flex; align-items: center; justify-content: space-between;
         gap: 10px; border-bottom: 2px dashed var(--border-color);
@@ -82,9 +97,7 @@
     #info-panel a:hover { color: var(--red); text-decoration: underline; }
     #close-panel { cursor: pointer; color: var(--muted); font-size: 20px; flex: 0 0 auto; line-height: 1; }
     #close-panel:hover { color: var(--gold); }
-    .subtitle { font-size: 12px; color: var(--muted); margin-bottom: 15px; display: block; }
-
-    /* Логотип группы слева от названия в шапке панели (по клику на круг) */
+    .subtitle { font-size: 12px; color: var(--muted); margin-bottom: 12px; display: block; }
     .panel-title-logo {
         width: 40px; height: 40px; object-fit: cover; flex: 0 0 auto;
         border: 2px solid var(--border-color); border-radius: 2px;
@@ -103,37 +116,98 @@
     .band-social-link:hover { background: var(--red); color: #fff; transform: translateY(-1px); }
     .profile-none { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
     .post-list { padding-left: 20px; margin: 0; }
+    #comments-section {
+        margin-top: 18px; padding-top: 12px;
+        border-top: 2px dashed var(--border-color);
+    }
+    #comments-section h4 {
+        margin: 0 0 10px; color: var(--gold); font-family: var(--font-stencil);
+        font-size: .85rem; letter-spacing: .05em; text-transform: uppercase;
+    }
+    #comments-section h4 span { color: var(--muted); font-family: var(--font-type); }
+    .comment {
+        margin-bottom: 10px; padding: 8px 10px;
+        border-left: 2px solid rgba(244, 208, 63, .28);
+        background: rgba(0, 0, 0, .2);
+    }
+    .comment-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .comment-author { color: var(--paper); font-size: 12px; font-weight: bold; }
+    .comment-date { color: var(--muted); font-size: 10px; white-space: nowrap; }
+    .comment-text { color: var(--paper); font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .comment-empty { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+    #comment-form { display: flex; flex-direction: column; gap: 6px; }
+    #comment-form input, #comment-form textarea {
+        width: 100%; box-sizing: border-box; background: var(--ink);
+        color: var(--paper); border: 1px solid var(--border-color);
+        padding: 7px 8px; font: inherit; font-size: 12px;
+    }
+    #comment-form textarea { min-height: 58px; resize: vertical; }
+    #comment-form input:focus, #comment-form textarea:focus { outline: none; border-color: var(--gold); }
+    #comment-form button {
+        align-self: flex-start; padding: 6px 14px; background: var(--gold);
+        color: var(--ink); border: 2px solid var(--ink); cursor: pointer;
+        font-family: var(--font-stencil); font-size: 12px; text-transform: uppercase;
+        box-shadow: 2px 2px 0 rgba(0,0,0,.5);
+    }
+    #comment-form button:disabled { opacity: .5; cursor: default; }
+    #comment-status { font-size: 11px; color: var(--muted); min-height: 14px; }
+    #comment-status.err { color: var(--red); }
+    #comment-status.ok { color: var(--green); }
+    .comment-honeypot { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+    .panel-action {
+        display: inline-block; margin: 0 0 14px; padding: 7px 12px;
+        background: transparent; color: var(--gold); border: 1px solid var(--gold);
+        font: inherit; font-size: 12px; cursor: pointer;
+    }
+    .panel-action:hover { background: var(--gold); color: var(--ink); }
 
+    /* ---------- Кнопки поверх графа ---------- */
     #panel-toggle {
         display: none; position: fixed; top: calc(var(--nav-h) + 12px); left: 10px; z-index: 1001;
         background: var(--gold); color: var(--ink); border: 2px solid var(--ink);
         border-radius: 2px; padding: 10px 14px; font-size: 15px; cursor: pointer;
         font-family: var(--font-stencil); box-shadow: 3px 3px 0 rgba(0, 0, 0, .6);
     }
-
-    /* Индикатор авто-обновления графа (появляется только при новых данных) */
-    #live-status {
-        position: fixed; top: calc(var(--nav-h) + 14px); left: 50%; transform: translateX(-50%);
-        z-index: 1000; font-family: var(--font-type); font-size: 12px;
-        color: var(--paper); background: rgba(20, 20, 29, .92);
-        border: 2px solid var(--border-color); padding: 5px 14px; border-radius: 20px;
-        pointer-events: none; opacity: 0; transition: opacity .3s, background .3s, color .3s;
-    }
-    #live-status.show { opacity: 1; }
-    #live-status.flash { background: var(--green); color: var(--ink); border-color: var(--green); }
-
     #view-switch {
         position: fixed; top: calc(var(--nav-h) + 12px); left: 50%;
         transform: translateX(-50%); z-index: 1001; display: flex; gap: 6px;
     }
-    #view-switch button, #time-controls button, #time-controls select {
+    #view-switch button {
         background: var(--ink); color: var(--paper); border: 2px solid var(--border-color);
         padding: 8px 12px; font: inherit; cursor: pointer;
     }
     #view-switch button.active { background: var(--gold); color: var(--ink); }
+    #view-switch button:hover, #time-controls button:hover { border-color: var(--gold); }
+    .test-badge {
+        display: inline-flex; align-items: center; padding: 0 8px;
+        background: var(--red); color: #fff; border: 2px solid var(--ink);
+        font-family: var(--font-stencil); font-size: 11px; letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+    #zoom-controls {
+        position: fixed; top: calc(var(--nav-h) + 58px); left: 50%;
+        transform: translateX(-50%); z-index: 1001;
+        display: flex; gap: 4px;
+    }
+    #zoom-controls button {
+        min-width: 36px; height: 32px; padding: 0 9px;
+        background: rgba(20, 20, 29, .92); color: var(--paper);
+        border: 2px solid var(--border-color); border-radius: 2px;
+        font: inherit; font-size: 17px; line-height: 1; cursor: pointer;
+        box-shadow: 2px 2px 0 rgba(0,0,0,.45);
+    }
+    #zoom-controls button:hover { border-color: var(--gold); color: var(--gold); }
+    .zoom-level {
+        display: flex; align-items: center; justify-content: center;
+        min-width: 48px; padding: 0 7px; height: 32px;
+        background: rgba(20,20,29,.92); color: var(--muted);
+        border: 1px solid var(--border-color); border-radius: 2px;
+        font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    /* ---------- События ---------- */
     #events-view {
         display: none; position: fixed; top: calc(var(--nav-h) + 62px);
-        left: 10px; right: 10px; bottom: 105px; overflow-y: auto;
+        left: 10px; right: 10px; bottom: var(--controls-h); overflow-y: auto;
         padding: 10px; background: rgba(20, 20, 29, .96); color: var(--paper);
         border: 2px solid var(--border-color); z-index: 900;
     }
@@ -145,241 +219,1318 @@
     .event-card p { margin: 6px 0; line-height: 1.5; white-space: pre-wrap; }
     .event-card a, .event-group { color: var(--purple); }
     .event-group { border: 0; padding: 0; background: none; cursor: pointer; font: inherit; }
+
+    /* ---------- Нижняя панель: период ---------- */
     #time-controls {
         position: fixed; z-index: 1002; left: 10px; right: 10px; bottom: 10px;
-        display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-        background: rgba(20, 20, 29, .96); color: var(--paper);
+        display: flex; flex-direction: column; gap: 3px; padding: 6px 14px 7px;
+        background: rgba(20, 20, 29, .97); color: var(--paper);
         border: 2px solid var(--border-color); box-shadow: 4px 4px 0 rgba(0, 0, 0, .5);
         font-family: var(--font-type);
     }
-    #timeline-slider { flex: 1; min-width: 90px; accent-color: var(--gold); }
-    #timeline-label { min-width: 205px; font-size: 13px; text-align: center; }
-    #cover-filter { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
+    .controls-row {
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 20px;
+    }
+    #range-label {
+        font-size: 14px; color: var(--paper); white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    #range-summary {
+        margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    #range-summary b { color: var(--gold); font-weight: normal; }
+
+    .date-range { position: relative; height: 42px; padding: 0 9px; margin-top: 1px; }
+    #range-chart { display: block; width: 100%; height: 36px; }
+    .timeline-edge-label {
+        position: absolute; bottom: 0; z-index: 1; pointer-events: none;
+        font-size: 9px; color: var(--muted); background: rgba(20,20,29,.6);
+        padding: 0 3px; line-height: 12px; font-variant-numeric: tabular-nums;
+    }
+    .timeline-edge-label.left { left: 9px; }
+    .timeline-edge-label.right { right: 9px; }
+    #range-brush {
+        position: absolute; left: 9px; right: 9px; top: 1px; height: 36px;
+        pointer-events: auto; touch-action: none; cursor: pointer;
+    }
+    #brush-selection {
+        position: absolute; top: 0; bottom: 0;
+        background: transparent;           /* середина невидима */
+        border: 0;                         /* только края-маркеры */
+        cursor: grab; pointer-events: auto; touch-action: none;
+    }
+    #brush-selection.dragging { cursor: grabbing; }
+    /* Невидимая зона переноса: нижняя половина середины. Верхняя
+       половина остаётся за краями-маркерами для растягивания. */
+    #brush-selection::after {
+        content: ''; position: absolute; left: 50%; top: 50%; bottom: 0;
+        width: 44px; transform: translateX(-50%);
+        background: transparent; pointer-events: auto;
+        cursor: grab; z-index: 3;
+    }
+    #brush-selection.dragging::after { cursor: grabbing; }
+    .brush-handle {
+        position: absolute; top: 0; bottom: 0; width: 12px;
+        background: transparent; border: 0; padding: 0;
+        cursor: ew-resize; pointer-events: auto; touch-action: none;
+        z-index: 4;
+    }
+    .brush-handle::before {
+        content: ''; position: absolute; left: 50%; top: 50%;
+        width: 2px; height: 24px; margin: -12px 0 0 -1px;
+        background: #f5efdc; border-radius: 1px;
+        box-shadow: 0 0 0 1px rgba(15,15,23,.45);
+        transition: height .12s, background .12s;
+    }
+    .brush-handle:hover::before,
+    .brush-handle:focus-visible::before { height: 30px; background: #fff; }
+    .brush-handle.start { left: -8px; }
+    .brush-handle.end { right: -8px; }
+    .brush-handle:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+
+    #cover-filter.empty { opacity: .55; }
+    #cover-count { color: var(--muted); }
+    #edge-filter-label, #cover-filter, #isolated-filter {
+        display: flex; align-items: center; gap: 6px; font-size: 12px;
+        color: var(--muted); margin: 7px 0; line-height: 1.3;
+    }
+    #cover-filter { white-space: normal; }
+    #filters-box select { padding: 5px 7px; font-size: 12px; margin-left: auto; max-width: 130px; }
+    #filters-box {
+        margin: 0 0 12px; border-top: 1px dashed rgba(244,208,63,.18);
+        border-bottom: 1px dashed rgba(244,208,63,.18);
+    }
+    #filters-box summary {
+        cursor: pointer; padding: 8px 0; color: var(--gold);
+        font-family: var(--font-stencil); font-size: 12px;
+        letter-spacing: .05em; text-transform: uppercase; user-select: none;
+    }
+    #filters-box summary:hover { color: var(--paper); }
+    #filters-box[open] summary { border-bottom: 1px dotted rgba(244,208,63,.18); margin-bottom: 2px; }
+    #filters-box .filter-body { padding: 0 0 6px; }
+
+    #graph-loading {
+        position: fixed; z-index: 1004; top: 46%; left: 50%;
+        transform: translate(-50%, -50%); min-width: 260px; max-width: 80vw;
+        padding: 16px 20px; display: none; text-align: center;
+        background: rgba(20, 20, 29, .96); color: var(--paper);
+        border: 2px solid var(--border-color); box-shadow: 8px 10px 0 rgba(0,0,0,.55);
+        font-family: var(--font-type); pointer-events: none;
+    }
+    #graph-loading.show { display: block; }
+    #loader-text { font-size: 13px; color: var(--gold); margin-bottom: 8px; }
+    .loader-bar {
+        width: 100%; height: 6px; background: #34343f; border-radius: 3px; overflow: hidden;
+    }
+    #loader-fill {
+        width: 0; height: 100%; background: linear-gradient(90deg, #8d7623, var(--gold));
+        transition: width .15s linear;
+    }
+    #loader-count { font-size: 11px; color: var(--muted); margin-top: 6px; min-height: 14px; }
+    #graph-empty {
+        position: fixed; z-index: 950; top: 45%; left: 50%; transform: translate(-50%, -50%);
+        display: none; padding: 18px 22px; text-align: center;
+        background: rgba(20, 20, 29, .95); color: var(--paper);
+        border: 2px dashed var(--border-color); font-family: var(--font-type);
+        max-width: 80vw;
+    }
+    #graph-empty.show { display: block; }
+
+    #live-status {
+        position: fixed; bottom: calc(var(--controls-h) + 10px); left: 50%; transform: translateX(-50%);
+        z-index: 1000; font-family: var(--font-type); font-size: 12px;
+        color: var(--paper); background: rgba(20, 20, 29, .92);
+        border: 2px solid var(--border-color); padding: 5px 14px; border-radius: 20px;
+        pointer-events: none; opacity: 0; transition: opacity .3s, background .3s, color .3s;
+    }
+    #live-status.show { opacity: 1; }
+    #live-status.flash { background: var(--green); color: var(--ink); border-color: var(--green); }
 
     @media (max-width: 768px) {
         #panel-toggle { display: block; }
         #left-panel {
             display: none;
             top: calc(var(--nav-h) + 62px); left: 10px; right: 10px; width: auto;
-            max-height: 45vh;
+            max-height: 42vh;
         }
         #left-panel.open { display: block; }
         #info-panel {
-            top: auto; bottom: 110px; left: 10px; right: 10px; width: auto;
-            max-height: 40vh;
+            top: auto; bottom: calc(var(--controls-h) + 6px); left: 10px; right: 10px;
+            width: auto; max-height: 38vh;
         }
         #search-input { font-size: 16px; }
         #band-list li { padding: 12px 10px; font-size: 15px; }
         #close-panel { font-size: 26px; padding: 0 6px; }
         #view-switch { top: calc(var(--nav-h) + 12px); left: auto; right: 10px; transform: none; }
         #view-switch button { padding: 8px; font-size: 12px; }
-        #events-view { top: calc(var(--nav-h) + 62px); }
-        #time-controls { left: 6px; right: 6px; bottom: 6px; gap: 7px; padding: 8px; flex-wrap: wrap; }
-        #timeline-label { min-width: 100%; order: 3; }
-        #timeline-slider { order: 2; }
-        #time-controls select { padding: 6px; }
-        #cover-filter { font-size: 12px; }
-        #mynetwork, #events-view { bottom: 100px; }
+        #zoom-controls { top: calc(var(--nav-h) + 58px); }
+        #zoom-controls button { height: 30px; min-width: 32px; font-size: 15px; }
+        #left-panel.open ~ #zoom-controls { display: none; }
+        #events-view { top: calc(var(--nav-h) + 58px); }
+        #time-controls { left: 6px; right: 6px; bottom: 6px; gap: 2px; padding: 5px 8px 6px; }
+        #range-label { font-size: 12px; margin-left: 0; }
+        #range-summary { font-size: 11px; }
+        .date-range { height: 32px; padding: 0 7px; }
+        #range-chart { height: 28px; }
+        #range-brush { left: 7px; right: 7px; height: 28px; }
+        .brush-handle::before { height: 18px; margin-top: -9px; width: 2px; }
+        .brush-handle:hover::before, .brush-handle:focus-visible::before { height: 22px; }
+        .timeline-edge-label { font-size: 8px; line-height: 10px; bottom: -1px; }
+        .range-track { left: 7px; right: 7px; }
+        .controls-row { gap: 7px; min-height: 18px; }
+        #cover-filter, #edge-filter-label, #isolated-filter { font-size: 11px; }
     }
 </style>
 
 <button id="panel-toggle" onclick="document.getElementById('left-panel').classList.toggle('open')">☰ Группы</button>
 
 <div id="left-panel">
-    <h2>Группы</h2>
+    <h2><span id="list-title">Группы</span> <span id="band-total"></span></h2>
     <input type="text" id="search-input" placeholder="🔍 Поиск группы...">
+    <details id="filters-box">
+        <summary>Фильтры</summary>
+        <div class="filter-body">
+            <label id="edge-filter-label" for="edge-min">Связи:
+                <select id="edge-min" aria-label="Минимум совместных концертов">
+                    <option value="1" selected>от 1 встречи</option>
+                    <option value="2">от 2 встреч</option>
+                    <option value="3">от 3 встреч</option>
+                </select>
+            </label>
+            <label id="isolated-filter">
+                <input id="hide-isolated" type="checkbox">
+                Только связанные
+            </label>
+            <label id="cover-filter">
+                <input id="cover-only" type="checkbox">
+                Только кавер-группы <span id="cover-count"></span>
+            </label>
+        </div>
+    </details>
     <ul id="band-list"></ul>
 </div>
 
 <div id="info-panel">
     <div class="panel-head">
         <h3 id="panel-title">Детали</h3>
-        <span id="close-panel" onclick="document.getElementById('info-panel').style.display='none';">✖</span>
+        <span id="close-panel" role="button" tabindex="0" aria-label="Закрыть">✖</span>
     </div>
     <div id="panel-content"></div>
 </div>
 
 <div id="mynetwork"></div>
+<div id="graph-empty"></div>
+<div id="graph-loading" class="show" aria-live="polite">
+    <div id="loader-text">Строим граф…</div>
+    <div class="loader-bar"><div id="loader-fill"></div></div>
+    <div id="loader-count"></div>
+</div>
 <div id="events-view" aria-live="polite"></div>
+
 <div id="view-switch" role="group" aria-label="Выбор экрана">
     <button type="button" class="active" data-view="graph">Граф</button>
     <button type="button" data-view="events">События</button>
+    {% if test_mode %}<span class="test-badge">TEST</span>{% endif %}
 </div>
+
+<div id="zoom-controls" role="group" aria-label="Масштаб графа">
+    <button type="button" id="zoom-out" aria-label="Уменьшить">−</button>
+    <button type="button" id="zoom-fit" aria-label="Вписать граф" title="Вписать граф">⤢</button>
+    <button type="button" id="zoom-in" aria-label="Увеличить">+</button>
+    <span id="zoom-level" class="zoom-level" aria-live="polite">—</span>
+</div>
+
 <div id="time-controls">
-    <label for="time-step">Период:</label>
-    <select id="time-step" aria-label="Длительность периода">
-        <option value="3">3 мес.</option>
-        <option value="6" selected>6 мес.</option>
-        <option value="12">12 мес.</option>
-    </select>
-    <input id="timeline-slider" type="range" min="0" max="0" value="0" disabled
-           aria-label="Конец временного периода">
-    <span id="timeline-label">Нет дат событий</span>
-    <label id="cover-filter">
-        <input id="cover-only" type="checkbox">
-        Только кавер-группы
-    </label>
+    <div class="controls-row">
+        <span id="range-label">Нет дат событий</span>
+        <span id="range-summary"></span>
+    </div>
+
+    <div class="date-range" id="date-range">
+        <canvas id="range-chart" aria-hidden="true"></canvas>
+        <span class="timeline-edge-label left" id="view-start-label"></span>
+        <span class="timeline-edge-label right" id="view-end-label"></span>
+        <div id="range-brush">
+            <div id="brush-selection">
+                <button type="button" class="brush-handle start" id="brush-start"
+                        role="slider" aria-label="Начало периода" tabindex="0"></button>
+                <button type="button" class="brush-handle end" id="brush-end"
+                        role="slider" aria-label="Конец периода" tabindex="0"></button>
+            </div>
+        </div>
+    </div>
+
 </div>
+
 <div id="live-status"></div>
 
 <script src="/static/js/vis-network.min.js"></script>
 <script type="text/javascript">
 (function () {
-    let visNodes = {{ nodes_json | safe }};
-    let visEdges = {{ edges_json | safe }};
-    let nodeData = {{ node_metadata_json | safe }};
-    let edgeData = {{ edge_metadata_json | safe }};
+    // Полный граф. Метаданные (кто с кем и когда играл) не дублируются в
+    // HTML: клиент восстанавливает их из events. Это уменьшает страницу
+    // примерно втрое и убирает рассинхрон между списком событий и связями.
+    let baseNodes = {{ nodes_json | safe }};
+    let baseEdges = {{ edges_json | safe }};
     let currentEvents = {{ events_json | safe }};
+    let communities = {{ communities_json | safe }};
     let bandInfo = {{ band_info_json | safe }};
     const netOptions = {{ options_json | safe }};
     let currentVersion = {{ version_json | safe }};
 
-    // Как часто страница проверяет новые посты (мс). Сервер отвечает дешёво:
-    // тяжёлый граф качается только когда версия реально изменилась.
     const POLL_MS = 30000;
-
+    const STABILIZATION_ITERATIONS = 1200;
     const container = document.getElementById('mynetwork');
-    const nodes = new vis.DataSet(visNodes);
-    const edges = new vis.DataSet(visEdges);
-    const network = new vis.Network(container, { nodes: nodes, edges: edges }, netOptions);
-
-    let allBands = [];
-    let currentFilter = "";
-    let filteredNodeCounts = {};
-    const timelineSlider = document.getElementById('timeline-slider');
-    const timelineLabel = document.getElementById('timeline-label');
-    const timeStep = document.getElementById('time-step');
-    const coverFilter = document.getElementById('cover-only');
-
-    function parseEventDay(value) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
-        const time = Date.parse(value + "T00:00:00Z");
-        return Number.isFinite(time) ? Math.floor(time / 86400000) : null;
+    const nodesDS = new vis.DataSet([]);
+    const edgesDS = new vis.DataSet([]);
+    const network = new vis.Network(container, {nodes: nodesDS, edges: edgesDS},
+        netOptions);
+    network.setOptions({interaction: {
+        hover: true, tooltipDelay: 200,
+        hideEdgesOnDrag: true, hideEdgesOnZoom: true,
+        zoomSpeed: 0.7,
+    }});
+    // Реальный wheel-зум всегда считается действием пользователя, даже если
+    // он случился во время программного fit/фокуса.
+    container.addEventListener('wheel', function () { userZoomed = true; },
+        {passive: true});
+    container.addEventListener('touchmove', function () { userZoomed = true; },
+        {passive: true});
+    if (new URLSearchParams(window.location.search).get('debug') === '1') {
+        window.__gigsDebug = function () {
+            return {network: network, view: renderedView, visible: currentVisible,
+                    mode: mode};
+        };
     }
 
+    // ---------- Индексы ----------
+    let byId = new Map();
+    let commById = new Map();
+    let totalNodeCount = 0;
+    function rebuildIndexes() {
+        byId = new Map(baseNodes.map(function (n) { return [n.id, n]; }));
+        commById = new Map(communities.map(function (c) { return [c.id, c]; }));
+        totalNodeCount = byId.size;
+        document.getElementById('band-total').textContent = totalNodeCount + ' всего';
+    }
+    rebuildIndexes();
+
+    // Фильтр кавер-групп выключен по умолчанию. Даже если флагов is_cover
+    // пока нет, контрол оставляем видимым: администратор увидит «(0)» и
+    // подтверждение предупредит, что граф станет пустым.
+    let coverGroupCount = 0;
+    function refreshCoverFilter() {
+        coverGroupCount = Object.keys(bandInfo).filter(function (name) {
+            return (bandInfo[name] || {}).is_cover;
+        }).length;
+        const label = document.getElementById('cover-filter');
+        const badge = document.getElementById('cover-count');
+        if (badge) badge.textContent = '(' + coverGroupCount + ')';
+        if (label) {
+            label.classList.toggle('empty', !coverGroupCount);
+            label.title = coverGroupCount
+                ? 'Отметить группы, у которых в профиле is_cover = true'
+                : 'Пока ни одна группа не отмечена как кавер-группа';
+        }
+    }
+    refreshCoverFilter();
+
+    // ---------- Состояние ----------
+    let mode = 'graph';              // graph | events
+    let currentFilter = '';
+    let coverOnly = false;
+    let edgeMin = 1;
+    let hideIsolated = false;
+    let currentVisible = {counts: new Map(), pairs: new Map(), events: []};
+    let renderedView = {nodes: [], edges: []};
+    let renderTimer = null;
+    let activeNode = null;
+    let activeEdge = null;
+    let dimmedNodes = new Set();
+    let highlightNodes = new Set();
+    let userZoomed = false;
+    let suppressZoomTracking = false;
+    let renderSeq = 0;
+
+    function cameraCall(fn) {
+        suppressZoomTracking = true;
+        fn();
+        setTimeout(function () { suppressZoomTracking = false; }, 180);
+        // moveTo/fit не всегда дают событие zoom — обновляем индикатор сами.
+        setTimeout(updateZoomLabel, 60);
+        setTimeout(updateZoomLabel, 520);
+    }
+    let lastLabelBudget = -1;
+    let lastLabelFont = 0;
+
+    const rangeLabel = document.getElementById('range-label');
+    const rangeSummary = document.getElementById('range-summary');
+    const rangeChart = document.getElementById('range-chart');
+    const rangeBrush = document.getElementById('range-brush');
+    const brushSelection = document.getElementById('brush-selection');
+    const brushStart = document.getElementById('brush-start');
+    const brushEnd = document.getElementById('brush-end');
+    const edgeSelect = document.getElementById('edge-min');
+    const coverFilter = document.getElementById('cover-only');
+    const isolatedFilter = document.getElementById('hide-isolated');
+    const timeControls = document.getElementById('time-controls');
+    const zoomLevelEl = document.getElementById('zoom-level');
+
+    function updateZoomLabel() {
+        if (zoomLevelEl) {
+            zoomLevelEl.textContent = Math.round(network.getScale() * 100) + '%';
+        }
+    }
+    const graphLoading = document.getElementById('graph-loading');
+    const loaderText = document.getElementById('loader-text');
+    const loaderFill = document.getElementById('loader-fill');
+    const loaderCount = document.getElementById('loader-count');
+    let loaderFallback = null;
+    let loaderSeq = 0;
+    let loaderPct = 0;
+
+    function showGraphLoader(text) {
+        clearTimeout(loaderFallback);
+        loaderSeq += 1;
+        const token = loaderSeq;
+        loaderText.textContent = text || 'Строим граф…';
+        loaderFill.style.width = '0%';
+        loaderCount.textContent = '';
+        loaderPct = 0;
+        graphLoading.classList.add('show');
+        loaderFallback = setTimeout(function () {
+            if (token === loaderSeq) hideGraphLoader();
+        }, 30000);
+    }
+
+    function hideGraphLoader() {
+        clearTimeout(loaderFallback);
+        graphLoading.classList.remove('show');
+        updateZoomLabel();
+        setTimeout(updateZoomLabel, 350);
+    }
+
+    function setLoaderProgress(iterations, total) {
+        if (!total) return;
+        const pct = Math.max(0, Math.min(100, Math.round(iterations / total * 100)));
+        loaderFill.style.width = pct + '%';
+        loaderCount.textContent = pct < 100 ? 'Стабилизация графа… ' + pct + '%' : 'Готово';
+        loaderPct = pct;
+    }
+
+    // Высота нижней панели зависит от языка/ширины экрана: резервируем
+    // ровно столько места, сколько она занимает, чтобы граф и карточка
+    // никогда не уезжали под контролы.
+    function syncControlsHeight() {
+        const height = Math.ceil(timeControls.getBoundingClientRect().height);
+        if (!height) return;
+        const extra = window.innerWidth <= 768 ? 12 : 22;
+        document.documentElement.style.setProperty('--controls-h', (height + extra) + 'px');
+    }
+    if (window.ResizeObserver) {
+        new ResizeObserver(syncControlsHeight).observe(timeControls);
+    }
+    window.addEventListener('load', syncControlsHeight);
+    syncControlsHeight();
+
+    function parseEventDay(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return null;
+        const time = Date.parse(value + 'T00:00:00Z');
+        return Number.isFinite(time) ? Math.floor(time / 86400000) : null;
+    }
     function dateForDay(day) {
+        return new Date(day * 86400000).toLocaleDateString('ru-RU', {
+            day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC'
+        });
+    }
+    function fullDateForDay(day) {
         return new Date(day * 86400000).toLocaleDateString('ru-RU', {
             day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC'
         });
     }
-
     function subtractMonths(day, months) {
         const date = new Date(day * 86400000);
-        const targetMonth = date.getUTCMonth() - months;
-        const target = new Date(Date.UTC(date.getUTCFullYear(), targetMonth, 1));
+        const target = new Date(Date.UTC(date.getUTCFullYear(),
+            date.getUTCMonth() - months, 1));
         const lastDay = new Date(Date.UTC(target.getUTCFullYear(),
             target.getUTCMonth() + 1, 0)).getUTCDate();
         target.setUTCDate(Math.min(date.getUTCDate(), lastDay));
         return Math.floor(target.getTime() / 86400000);
     }
 
-    function updateTimelineBounds(resetToLatest) {
-        const days = currentEvents.map(event => parseEventDay(event.event_date))
-            .filter(day => day !== null);
-        if (!days.length) {
-            timelineSlider.disabled = true;
-            timelineLabel.textContent = 'Нет дат событий';
+    // ---------- Границы дат ----------
+    let allDays = [];
+    let minDay = 0, maxDay = 0;
+    let rangeStart = 0, rangeEnd = 0;
+    let historyBuckets = [];
+    // Динамическое окно таймлайна: по умолчанию год, ползунок — 2 месяца.
+    let viewStartDay = 0, viewEndDay = 0;
+    let viewAnimToken = 0;
+    const MIN_VIEW_DAYS = 365;
+    const VIEW_FACTOR = 6;      // 2 месяца * 6 = год
+
+    function recomputeDayBounds() {
+        allDays = currentEvents.map(function (event) {
+            return parseEventDay(event.event_date);
+        }).filter(function (day) { return day !== null; });
+        if (!allDays.length) {
+            minDay = maxDay = 0;
+            rangeStart = rangeEnd = 0;
+            rangeBrush.style.display = 'none';
+            rangeLabel.textContent = 'Нет дат событий';
+            rangeSummary.textContent = '';
+            drawHistogram();
             return;
         }
-
-        const min = Math.min(...days);
-        const max = Math.max(...days);
-        const wasAtLatest = Number(timelineSlider.value) === Number(timelineSlider.max);
-        timelineSlider.min = String(min);
-        timelineSlider.max = String(max);
-        timelineSlider.disabled = false;
-        if (resetToLatest || wasAtLatest || !timelineSlider.value) {
-            timelineSlider.value = String(max);
-        } else {
-            timelineSlider.value = String(Math.max(min, Math.min(max,
-                Number(timelineSlider.value))));
+        rangeBrush.style.display = '';
+        minDay = Math.min.apply(null, allDays);
+        maxDay = Math.max.apply(null, allDays);
+        // Стартовое окно — два месяца назад от сегодняшней даты. Сам
+        // таймлайн при этом остаётся полным (minDay..maxDay), поэтому в
+        // будущее/прошлое можно уехать брашем.
+        const now = new Date();
+        const todayDay = Math.floor(Date.UTC(
+            now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+        const defaultEnd = Math.max(minDay, Math.min(maxDay, todayDay));
+        if (!rangeEnd || rangeEnd < minDay || rangeEnd > maxDay) {
+            rangeEnd = defaultEnd;
         }
-        updateTimelineLabel();
+        if (!rangeStart || rangeStart < minDay || rangeStart > maxDay) {
+            rangeStart = Math.max(minDay, subtractMonths(rangeEnd, 2));
+        }
+        if (rangeStart >= rangeEnd) rangeStart = Math.max(minDay, rangeEnd - 1);
+        updateViewport();
+        buildHistoryBuckets();
+        updateRangeVisual();
     }
 
-    function getTimeRange() {
-        if (timelineSlider.disabled) return null;
-        const end = Number(timelineSlider.value);
-        return { start: subtractMonths(end, Number(timeStep.value)), end };
+    function rangeSpan() {
+        return Math.max(1, maxDay - minDay);
     }
 
-    function eventInTimeRange(item, range) {
-        if (!range) return true;
-        const day = parseEventDay(item.event_date);
-        return day !== null && day >= range.start && day <= range.end;
+    function clampDays(start, end) {
+        const span = Math.max(1, maxDay - minDay);
+        let width = Math.max(1, Math.min(span, end - start));
+        if (start < minDay) { start = minDay; end = Math.min(maxDay, start + width); }
+        if (end > maxDay) { end = maxDay; start = Math.max(minDay, end - width); }
+        if (end - start < 1) {
+            if (start + 1 <= maxDay) end = start + 1;
+            else start = Math.max(minDay, end - 1);
+        }
+        return {start: start, end: end};
     }
 
-    function updateTimelineLabel() {
-        const range = getTimeRange();
-        timelineLabel.textContent = range
-            ? dateForDay(range.start) + ' — ' + dateForDay(range.end)
-            : 'Нет дат событий';
+    function updateViewport() {
+        const brushSpan = Math.max(1, rangeEnd - rangeStart);
+        const total = Math.max(1, maxDay - minDay);
+        let span = Math.max(MIN_VIEW_DAYS, brushSpan * VIEW_FACTOR);
+        span = Math.min(span, total);
+        // Браш свободно едет по окну, пока его центр не дойдёт до середины.
+        // После этого окно начинает плавно следовать за ним, удерживая
+        // центр браша в середине таймлайна. У краёв архива окно упирается.
+        const brushCenter = (rangeStart + rangeEnd) / 2;
+        let start = brushCenter - span / 2;
+        start = Math.max(minDay, Math.min(start, maxDay - span));
+        viewStartDay = Math.round(start);
+        viewEndDay = Math.min(maxDay, viewStartDay + Math.round(span));
+        if (viewEndDay - viewStartDay < 1) viewEndDay = viewStartDay + 1;
     }
 
-    function recomputeBands() {
-        const range = getTimeRange();
-        filteredNodeCounts = {};
-        allBands = Object.keys(nodeData).filter(band => {
-            if (coverFilter.checked && !(bandInfo[band] || {}).is_cover) return false;
-            const count = (nodeData[band] || [])
-                .filter(item => eventInTimeRange(item, range)).length;
-            if (!count) return false;
-            filteredNodeCounts[band] = count;
-            return true;
-        }).sort((a, b) => filteredNodeCounts[b] - filteredNodeCounts[a]);
+    function stopViewAnimation() {
+        viewAnimToken += 1;
     }
 
-    function applyFilters() {
-        const range = getTimeRange();
-        const visibleNodes = [];
-        Object.keys(nodeData).forEach(function (band) {
-            const items = (nodeData[band] || [])
-                .filter(item => eventInTimeRange(item, range));
-            if (items.length && (!coverFilter.checked ||
-                    (bandInfo[band] || {}).is_cover)) {
-                const node = visNodes.find(candidate => candidate.id === band);
-                if (node) visibleNodes.push(node);
+    function animateViewport(targetStart, targetEnd, duration) {
+        const token = ++viewAnimToken;
+        const fromStart = viewStartDay, fromEnd = viewEndDay;
+        const started = performance.now();
+        const ms = duration || 420;
+        function frame(now) {
+            if (token !== viewAnimToken) return;
+            const p = Math.min(1, (now - started) / ms);
+            const e = 1 - Math.pow(1 - p, 3);   // easeOutCubic
+            viewStartDay = Math.round(fromStart + (targetStart - fromStart) * e);
+            viewEndDay = Math.round(fromEnd + (targetEnd - fromEnd) * e);
+            if (viewEndDay <= viewStartDay) viewEndDay = viewStartDay + 1;
+            buildHistoryBuckets();
+            updateRangeVisual();
+            if (p < 1) requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+    }
+
+    function dayToPct(day) {
+        return (Math.max(viewStartDay, Math.min(viewEndDay, day)) -
+            viewStartDay) / Math.max(1, viewEndDay - viewStartDay) * 100;
+    }
+
+    function pctToDay(pct) {
+        const p = Math.max(0, Math.min(100, pct)) / 100;
+        return Math.round(viewStartDay +
+            p * Math.max(1, viewEndDay - viewStartDay));
+    }
+
+    function buildHistoryBuckets() {
+        const width = Math.max(280, rangeChart.clientWidth || 600);
+        const count = Math.min(120, Math.max(30, Math.round(width / 7)));
+        historyBuckets = new Array(count).fill(0);
+        allDays.forEach(function (day) {
+            if (day < viewStartDay || day > viewEndDay) return;
+            const idx = Math.min(count - 1,
+                Math.floor(dayToPct(day) / 100 * count));
+            historyBuckets[idx] += 1;
+        });
+    }
+
+    function drawHistogram() {
+        if (!historyBuckets.length) {
+            const ctx0 = rangeChart.getContext('2d');
+            ctx0.clearRect(0, 0, rangeChart.width, rangeChart.height);
+            return;
+        }
+        const dpr = window.devicePixelRatio || 1;
+        const cssW = rangeChart.clientWidth || 600;
+        const cssH = rangeChart.clientHeight || 38;
+        if (rangeChart.width !== Math.round(cssW * dpr) ||
+                rangeChart.height !== Math.round(cssH * dpr)) {
+            rangeChart.width = Math.round(cssW * dpr);
+            rangeChart.height = Math.round(cssH * dpr);
+        }
+        const ctx = rangeChart.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+        const max = Math.max.apply(null, historyBuckets) || 1;
+        const barW = cssW / historyBuckets.length;
+        historyBuckets.forEach(function (value, index) {
+            const bucketStart = pctToDay(index / historyBuckets.length * 100);
+            const bucketEnd = pctToDay((index + 1) / historyBuckets.length * 100);
+            const selected = bucketEnd >= rangeStart && bucketStart <= rangeEnd;
+            const h = value ? Math.max(2, (value / max) * (cssH - 4)) : 1;
+            ctx.fillStyle = selected ? '#F4D03F' : '#484854';
+            ctx.globalAlpha = selected ? 0.95 : 0.75;
+            ctx.fillRect(index * barW + 0.5, cssH - h, Math.max(1, barW - 1.5), h);
+        });
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(245, 239, 220, .12)';
+        ctx.fillRect(0, cssH - 1, cssW, 1);
+    }
+
+    function updateRangeVisual() {
+        if (!allDays.length) return;
+        const startPct = dayToPct(rangeStart);
+        const endPct = dayToPct(rangeEnd);
+        brushSelection.style.left = startPct + '%';
+        brushSelection.style.width = Math.max(0, endPct - startPct) + '%';
+        rangeLabel.textContent = dateForDay(rangeStart) + ' — ' + dateForDay(rangeEnd);
+        rangeLabel.title = fullDateForDay(rangeStart) + ' — ' + fullDateForDay(rangeEnd);
+        document.getElementById('view-start-label').textContent =
+            dateForDay(viewStartDay);
+        document.getElementById('view-end-label').textContent =
+            dateForDay(viewEndDay);
+        [ [brushStart, rangeStart], [brushEnd, rangeEnd] ].forEach(function (pair) {
+            const handle = pair[0], value = pair[1];
+            handle.setAttribute('aria-valuemin', String(minDay));
+            handle.setAttribute('aria-valuemax', String(maxDay));
+            handle.setAttribute('aria-valuenow', String(value));
+            handle.setAttribute('aria-valuetext', fullDateForDay(value));
+            handle.title = fullDateForDay(value);
+        });
+        drawHistogram();
+    }
+
+    function eventInRange(event) {
+        if (!event.event_date) {
+            // Ручные связи без даты не привязаны к таймлайну и остаются видны.
+            return event.source === 'manual';
+        }
+        const day = parseEventDay(event.event_date);
+        return day !== null && day >= rangeStart && day <= rangeEnd;
+    }
+
+    // ---------- Видимые события и связи ----------
+    function computeVisible() {
+        const counts = new Map();
+        const pairs = new Map();
+        const visibleEvents = [];
+        currentEvents.forEach(function (event) {
+            if (!eventInRange(event)) return;
+            visibleEvents.push(event);
+            const groups = [];
+            const seen = new Set();
+            (event.groups || []).forEach(function (band) {
+                if (!byId.has(band) || seen.has(band)) return;
+                if (coverOnly && !((bandInfo[band] || {}).is_cover)) return;
+                seen.add(band);
+                groups.push(band);
+            });
+            groups.forEach(function (band) {
+                counts.set(band, (counts.get(band) || 0) + 1);
+            });
+            for (let i = 0; i < groups.length; i += 1) {
+                for (let j = i + 1; j < groups.length; j += 1) {
+                    const a = groups[i] < groups[j] ? groups[i] : groups[j];
+                    const b = groups[i] < groups[j] ? groups[j] : groups[i];
+                    const key = a + '|' + b;
+                    let pair = pairs.get(key);
+                    if (!pair) {
+                        pair = {a: a, b: b, count: 0, events: [], key: key};
+                        pairs.set(key, pair);
+                    }
+                    pair.count += 1;
+                    pair.events.push(event);
+                }
             }
         });
-        const visibleIds = new Set(visibleNodes.map(node => node.id));
-        const visibleEdges = visEdges.filter(function (edge) {
-            if (!visibleIds.has(edge.from) || !visibleIds.has(edge.to)) return false;
-            const key = edge.from + '|' + edge.to;
-            const reverseKey = edge.to + '|' + edge.from;
-            return (edgeData[key] || edgeData[reverseKey] || [])
-                .some(item => eventInTimeRange(item, range));
-        });
-        const visibleEdgeIds = new Set(visibleEdges.map(edge => edge.id));
-        nodes.update(visNodes.map(node => ({
-            ...node,
-            hidden: !visibleIds.has(node.id),
-        })));
-        edges.update(visEdges.map(edge => ({
-            ...edge,
-            hidden: !visibleEdgeIds.has(edge.id),
-        })));
-        recomputeBands();
-        renderBandList();
-        renderEventList();
+        return {counts: counts, pairs: pairs, events: visibleEvents};
     }
-    recomputeBands();
 
-    function renderList(items) {
-        if (items.length === 0) return "<li>Нет постов</li>";
-        let html = "";
+    function filteredPairs(vis) {
+        const result = [];
+        vis.pairs.forEach(function (pair) {
+            if (pair.count < edgeMin) return;
+            result.push(pair);
+        });
+        return result;
+    }
+
+    function nodeSize(mentions) {
+        return Math.min(36, 8 + Math.sqrt(Math.max(mentions, 1)) * 4.2);
+    }
+
+    // ---------- Стартовая раскладка для физики ----------
+    // Кланы пакуются в прямоугольник, участники — по спирали вокруг центра
+    // своего клана. Это лишь начальные координаты: дальше работает физика
+    // vis-network, поэтому граф остаётся живым и реагирует на перетаскивание.
+    function hashString(text) {
+        let h = 2166136261;
+        for (let i = 0; i < text.length; i += 1) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0) / 4294967296;
+    }
+
+    function packCircles(items) {
+        const gap = 70;
+        let totalArea = 0;
         items.forEach(function (item) {
-            html += "<li>" + item.date;
-            if (item.note) html += " <i>(" + item.note + ")</i>";
-            if (item.link) html += "<a href='" + item.link + "' target='_blank'>[Пост]</a>";
-            html += "</li>";
+            totalArea += Math.pow(item.radius * 2 + gap, 2);
+        });
+        const targetWidth = Math.sqrt(totalArea) * 1.08;
+        let x = 0, y = 0, rowHeight = 0;
+        items.forEach(function (item) {
+            const d = item.radius * 2 + gap;
+            if (x > 0 && x + d > targetWidth) {
+                x = 0;
+                y += rowHeight + gap;
+                rowHeight = 0;
+            }
+            item.cx = x + item.radius;
+            item.cy = y + item.radius;
+            rowHeight = Math.max(rowHeight, d);
+            x += d;
+        });
+        const minX = Math.min.apply(null, items.map(function (i) { return i.cx - i.radius; }));
+        const maxX = Math.max.apply(null, items.map(function (i) { return i.cx + i.radius; }));
+        const minY = Math.min.apply(null, items.map(function (i) { return i.cy - i.radius; }));
+        const maxY = Math.max.apply(null, items.map(function (i) { return i.cy + i.radius; }));
+        const dx = (minX + maxX) / 2;
+        const dy = (minY + maxY) / 2;
+        items.forEach(function (item) { item.cx -= dx; item.cy -= dy; });
+        return items;
+    }
+
+    function layoutGraphNodes(viewNodes) {
+        const groups = new Map();
+        viewNodes.forEach(function (node) {
+            const cid = node.community === undefined ? -1 : node.community;
+            // Одиночек не сваливаем в один «клан»: у каждой своя позиция.
+            const key = cid >= 0 ? 'c' + cid : 's' + node.id;
+            if (!groups.has(key)) groups.set(key, {cid: cid, members: []});
+            groups.get(key).members.push(node);
+        });
+        const entries = [];
+        groups.forEach(function (group) {
+            group.members.sort(function (a, b) {
+                return (b.mentions || 0) - (a.mentions || 0) ||
+                    a.id.localeCompare(b.id);
+            });
+            entries.push({
+                cid: group.cid,
+                members: group.members,
+                radius: 18 + 14 * Math.sqrt(group.members.length),
+            });
+        });
+        entries.sort(function (a, b) { return b.members.length - a.members.length; });
+        packCircles(entries);
+        // Раздвигаем центры кластеров сильнее, чем нужно для упаковки:
+        // внутри клана плотность не меняется, а промежутки между кланами
+        // становятся заметно больше.
+        const CLUSTER_SPREAD = 2.0;
+        entries.forEach(function (entry) {
+            entry.cx *= CLUSTER_SPREAD;
+            entry.cy *= CLUSTER_SPREAD;
+        });
+        const centers = new Map();
+        entries.forEach(function (entry) {
+            if (entry.cid >= 0) centers.set(entry.cid, {x: entry.cx, y: entry.cy});
+            entry.members.forEach(function (node, index) {
+                if (index === 0) {
+                    node.x = entry.cx;
+                    node.y = entry.cy;
+                    return;
+                }
+                // Чистая спираль Фибоначчи: случайный угол ломает
+                // равномерность и сталкивает узлы на соседних витках.
+                const angle = index * 2.399963229728653;
+                const radius = (6 + 13 * Math.sqrt(index)) *
+                    (0.97 + hashString(node.id) * 0.06);
+                node.x = entry.cx + Math.cos(angle) * radius;
+                node.y = entry.cy + Math.sin(angle) * radius;
+            });
+        });
+        return centers;
+    }
+
+    // ---------- Построение графа ----------
+    function buildGraphView(vis) {
+        const pairList = filteredPairs(vis);
+        const connected = new Set();
+        pairList.forEach(function (pair) {
+            connected.add(pair.a);
+            connected.add(pair.b);
+        });
+        const viewNodes = [];
+        // На плотных диапазонах чуть уменьшаем кружки, чтобы физика не
+        // укладывала сотни узлов внахлёст.
+        const sizeFactor = vis.counts.size > 350 ? 0.58
+            : (vis.counts.size > 250 ? 0.84 : 1);
+        vis.counts.forEach(function (count, band) {
+            const base = byId.get(band);
+            if (!base) return;
+            if (hideIsolated && pairList.length && !connected.has(band)) return;
+            viewNodes.push(Object.assign({}, base, {
+                label: base.id,
+                size: nodeSize(count) * sizeFactor,
+                mentionsVisible: count,
+                font: {color: '#f5efdc', size: 12, strokeWidth: 3, strokeColor: '#0f0f17'},
+                borderWidth: 1.5,
+                borderWidthSelected: 3,
+            }));
+        });
+        const ids = new Set(viewNodes.map(function (n) { return n.id; }));
+        const viewEdges = pairList.filter(function (pair) {
+            return ids.has(pair.a) && ids.has(pair.b);
+        }).map(function (pair) {
+            const ca = byId.get(pair.a).community;
+            const cb = byId.get(pair.b).community;
+            const intra = ca === cb && ca !== undefined && ca >= 0;
+            const commColor = intra
+                ? ((commById.get(ca) || {}).color || '#F4D03F') : '#70707e';
+            return {
+                id: pair.key, from: pair.a, to: pair.b, value: pair.count,
+                title: pair.a + ' + ' + pair.b + '\nСовместных концертов: ' + pair.count,
+                // Внутриклановые связи тонируются цветом клана, межклановые —
+                // нейтральные и разреженные, чтобы граф не превращался в шар.
+                color: {color: commColor,
+                        opacity: intra ? Math.min(0.14 + pair.count * 0.08, 0.5)
+                                       : Math.min(0.04 + pair.count * 0.04, 0.2),
+                        highlight: '#F4D03F', hover: commColor},
+                width: intra ? 0.8 + Math.sqrt(pair.count) * 1.2
+                             : 0.6 + Math.sqrt(pair.count) * 0.7,
+                // Межклановые связи тянут слабо, внутриклановые — умеренно.
+                physics: true,
+                length: intra ? 140 : 300,
+                springConstant: intra ? 0.018 : 0.003,
+            };
+        });
+        const groupCount = viewNodes.length;
+        const edgeCount = viewEdges.length;
+        const centers = layoutGraphNodes(viewNodes);
+        // Невидимые фиксированные «якоря» кланов + пружины к ним. Это не
+        // объединяет группы в один узел: каждый участник остаётся отдельным,
+        // но физика больше не перемешивает кланы между собой.
+        const anchorNodes = [];
+        const anchorEdges = [];
+        centers.forEach(function (center, cid) {
+            const members = viewNodes.filter(function (node) { return node.community === cid; });
+            if (members.length < 2) return;
+            const anchorId = '__anchor__' + cid;
+            anchorNodes.push({
+                id: anchorId,
+                x: center.x, y: center.y,
+                fixed: {x: true, y: true}, physics: false,
+                size: 0.1, shape: 'dot', label: '', title: '',
+                color: {background: 'rgba(0,0,0,0)', border: 'rgba(0,0,0,0)'},
+                borderWidth: 0, chosen: false, hover: false,
+                __anchor: true,
+            });
+            members.forEach(function (node) {
+                anchorEdges.push({
+                    id: '__layout__' + cid + '|' + node.id,
+                    from: node.id, to: anchorId,
+                    length: 170 + Math.min(140, Math.sqrt(members.length) * 7),
+                    springConstant: 0.045, physics: true,
+                    color: {color: 'rgba(0,0,0,0)', opacity: 0, highlight: 'rgba(0,0,0,0)'},
+                    width: 0.01, selectionWidth: 0, hoverWidth: 0,
+                    __layout: true,
+                });
+            });
+        });
+        return {nodes: viewNodes.concat(anchorNodes),
+                edges: viewEdges.concat(anchorEdges),
+                groupNodes: viewNodes,
+                groupCount: groupCount, edgeCount: edgeCount};
+    }
+
+    // ---------- Отрисовка ----------
+    function drawGraph(view) {
+        renderedView = view;
+        lastLabelBudget = -1;
+        const preserveCamera = userZoomed;
+        const oldScale = network.getScale();
+        const oldView = network.getViewPosition();
+        nodesDS.clear();
+        edgesDS.clear();
+        if (!view.nodes.length) {
+            showEmpty('За выбранный период событий нет. Сдвиньте диапазон дат.');
+            hideGraphLoader();
+            network.setOptions({physics: {enabled: false}});
+            return;
+        }
+        hideEmpty();
+        showGraphLoader('Перестраиваем граф…');
+        nodesDS.add(view.nodes);
+        edgesDS.add(view.edges);
+        // Физика возвращена: узлы можно тянуть, граф перестраивается.
+        // Параметры подобраны так, чтобы 250–500 узлов оставались компактными.
+        network.setOptions({
+            physics: {
+                enabled: true,
+                solver: 'barnesHut',
+                barnesHut: {
+                    gravitationalConstant: -3000,
+                    centralGravity: 0.12,
+                    springLength: 190,
+                    springConstant: 0.015,
+                    damping: 0.25,
+                    avoidOverlap: 1.0,
+                },
+                maxVelocity: 40,
+                // 0 гарантирует, что stabilize(1200) пройдёт все итерации,
+                // даже если на первом тике скорости уже малы.
+                minVelocity: 0.01,
+                // fit:false — иначе vis «вписывает» граф после стабилизации
+                // и сбрасывает зум/фокус, который выбрал пользователь.
+                stabilization: {enabled: true, iterations: STABILIZATION_ITERATIONS, updateInterval: 10, fit: false},
+            },
+        });
+        if (preserveCamera && oldScale > 0) {
+            // Ручной зум не сбрасываем при смене диапазона/фильтров.
+            const focusPos = activeNode &&
+                network.getPositions([activeNode])[activeNode];
+            cameraCall(function () {
+                network.moveTo({
+                    position: focusPos || oldView,
+                    scale: oldScale,
+                    animation: false,
+                });
+            });
+        } else {
+            cameraCall(function () { network.fit({animation: false}); });
+        }
+        // После clear/add физические индексы vis успевают обновиться не
+        // сразу. Если вызвать stabilize в тот же тик, он видит 0 узлов и
+        // молча ничего не делает. Обновляем данные и запускаем со следующего
+        // тика, чтобы на смене диапазона стабилизация действительно шла.
+        const seq = ++renderSeq;
+        setTimeout(function () {
+            if (seq !== renderSeq) return;
+            if (network.physics && network.physics.updatePhysicsData) {
+                network.physics.updatePhysicsData();
+            }
+            network.stabilize(STABILIZATION_ITERATIONS);
+        }, 30);
+        applyLabelBudget(true);
+        setTimeout(function () { applyLabelBudget(true); }, 500);
+    }
+
+    // ---------- Подсветка выбранной группы ----------
+    function baseNodeColor(node) {
+        if (typeof node.color === 'string') return node.color;
+        if (node.color && node.color.background) return node.color.background;
+        return '#7c7869';
+    }
+
+    function updateListActive() {
+        document.querySelectorAll('#band-list li[data-band]').forEach(function (li) {
+            li.classList.toggle('active', li.dataset.band === activeNode);
+        });
+    }
+
+    function applyHighlight(keepNodes, keepEdges, activeId, activeEdgeId) {
+        highlightNodes = keepNodes;
+        dimmedNodes = new Set(renderedView.nodes.filter(function (node) {
+            return !keepNodes.has(node.id);
+        }).map(function (node) { return node.id; }));
+        nodesDS.update(renderedView.nodes.map(function (node) {
+            if (node.__anchor) {
+                return {id: node.id, color: node.color, borderWidth: 0, size: 0.1};
+            }
+            const on = keepNodes.has(node.id);
+            const active = node.id === activeId;
+            const bg = baseNodeColor(node);
+            return {
+                id: node.id,
+                color: on
+                    ? {background: bg,
+                       border: active ? '#F5EFDC' : 'rgba(245,239,220,.55)',
+                       highlight: '#F5EFDC', hover: bg}
+                    : {background: '#2b2b34', border: '#373742',
+                       highlight: '#373742', hover: '#373742'},
+                borderWidth: active ? 3 : (on ? 2 : 1),
+            };
+        }));
+        edgesDS.update(renderedView.edges.map(function (edge) {
+            if (edge.__layout) {
+                return {id: edge.id, color: {color: 'rgba(0,0,0,0)', opacity: 0},
+                        width: 0.01};
+            }
+            const on = keepEdges.has(edge.id);
+            return {
+                id: edge.id,
+                color: on ? {color: '#F4D03F', opacity: 0.95, highlight: '#F4D03F'}
+                          : {color: '#3b3b46', opacity: 0.06, highlight: '#3b3b46'},
+                width: on ? ((edge.width || 1) + 1.4) : 0.5,
+            };
+        }));
+        updateListActive();
+        applyLabelBudget(true);
+    }
+
+    function highlightNode(nodeId) {
+        if (typeof nodeId === 'string' && nodeId.indexOf('__anchor__') === 0) return;
+        if (!renderedView.nodes.some(function (node) { return node.id === nodeId; })) return;
+        activeNode = nodeId;
+        activeEdge = null;
+        const keepNodes = new Set([nodeId]);
+        const keepEdges = new Set();
+        currentVisible.pairs.forEach(function (pair) {
+            if (pair.count < edgeMin) return;
+            if (pair.a === nodeId) keepNodes.add(pair.b);
+            else if (pair.b === nodeId) keepNodes.add(pair.a);
+            else return;
+            keepEdges.add(pair.key);
+        });
+        applyHighlight(keepNodes, keepEdges, nodeId, null);
+    }
+
+    function highlightEdge(edgeId) {
+        const edge = edgesDS.get(edgeId);
+        if (!edge || edge.__layout) return;
+        activeNode = null;
+        activeEdge = edgeId;
+        applyHighlight(new Set([edge.from, edge.to]), new Set([edgeId]), null, edgeId);
+    }
+
+    function clearHighlight() {
+        if (!activeNode && !activeEdge) return;
+        activeNode = null;
+        activeEdge = null;
+        dimmedNodes = new Set();
+        highlightNodes = new Set();
+        if (renderedView.nodes.length) {
+            nodesDS.update(renderedView.nodes.map(function (node) {
+                const update = {
+                    id: node.id,
+                    color: node.color,
+                    borderWidth: node.__anchor ? 0 : (node.borderWidth || 1.5),
+                };
+                // Не отправляем font: undefined — vis теряет options.font и
+                // падает в setValueRange при следующем _dataUpdated.
+                if (node.font) update.font = node.font;
+                if (node.__anchor) update.size = 0.1;
+                return update;
+            }));
+            edgesDS.update(renderedView.edges.map(function (edge) {
+                return {id: edge.id, color: edge.color, width: edge.width};
+            }));
+        }
+        updateListActive();
+        network.unselectAll();
+        applyLabelBudget(true);
+    }
+
+    function reapplyHighlight() {
+        if (activeNode) {
+            if ((renderedView.groupNodes || renderedView.nodes)
+                    .some(function (node) { return node.id === activeNode; })) {
+                highlightNode(activeNode);
+            } else {
+                clearHighlight();
+                document.getElementById('info-panel').style.display = 'none';
+            }
+        } else if (activeEdge) {
+            if (renderedView.edges.some(function (edge) { return edge.id === activeEdge; })) {
+                highlightEdge(activeEdge);
+            } else {
+                clearHighlight();
+            }
+        }
+    }
+
+    function applyLabelBudget(force) {
+        updateZoomLabel();
+        const view = renderedView;
+        if (!view || !view.nodes.length) return;
+        const labelNodes = (view.groupNodes || view.nodes);
+        const scale = network.getScale();
+        const count = labelNodes.length;
+        // На экране одновременно читается немного подписей. Показываем
+        // верхушку по упоминаниям, остальные — при приближении / по клику.
+        let budget;
+        if (count <= 40) budget = count;
+        else if (scale < 0.35) budget = Math.min(8, count);
+        else if (scale < 0.55) budget = Math.min(24, count);
+        else if (scale < 0.8) budget = Math.min(52, count);
+        else if (scale < 1.15) budget = Math.min(100, count);
+        else budget = Math.min(160, count);
+        const computedFont = Math.max(10, Math.min(70, 11 / Math.max(scale, 0.01)));
+        if (!force && budget === lastLabelBudget &&
+                Math.abs(computedFont - lastLabelFont) < 0.5) return;
+        lastLabelBudget = budget;
+        lastLabelFont = computedFont;
+        const ranked = labelNodes.slice().sort(function (a, b) {
+            return (b.mentionsVisible || b.mentions || 0) -
+                (a.mentionsVisible || a.mentions || 0) ||
+                (b.degree || 0) - (a.degree || 0);
+        });
+        const show = new Set(ranked.slice(0, budget).map(function (n) { return n.id; }));
+        if (activeNode) show.add(activeNode);
+        // Размер шрифта компенсирует зум: подпись остаётся ~11px на экране.
+        const fontSize = computedFont;
+        nodesDS.update(labelNodes.map(function (n) {
+            return {
+                id: n.id,
+                label: show.has(n.id) ? n.label : '',
+                font: Object.assign({}, n.font || {},
+                    {size: fontSize, strokeWidth: 3, strokeColor: '#0f0f17',
+                     color: dimmedNodes.has(n.id) ? '#686875' : '#f5efdc'})
+            };
+        }));
+    }
+
+    let zoomTimer = null;
+    network.on('zoom', function () {
+        // Программные fit/focus сюда тоже попадают, поэтому userZoomed
+        // выставляется только из wheel/touch/drag ниже.
+        updateZoomLabel();
+        clearTimeout(zoomTimer);
+        zoomTimer = setTimeout(function () { applyLabelBudget(false); }, 90);
+    });
+    network.on('dragStart', function (params) {
+        if (!params.nodes.length) userZoomed = true;
+    });
+
+    network.on('stabilizationProgress', function (params) {
+        setLoaderProgress(params.iterations, params.total);
+    });
+
+    network.on('stabilizationIterationsDone', function () {
+        // stabilize() в начале вызывает stopSimulation(), который тоже
+        // эмитит done при 0%. Настоящее завершение — когда прогресс
+        // дошёл почти до конца; иначе не прячем индикатор и не fit-им.
+        if (loaderPct < 90) return;
+        setLoaderProgress(1, 1);
+        hideGraphLoader();
+        // Вписываем только если пользователь ещё не трогал камеру и не
+        // открывал карточку. Иначе сохраняем его зум/фокус.
+        if (!userZoomed && !activeNode && !activeEdge) {
+            cameraCall(function () { network.fit({animation: {duration: 300}}); });
+            // Физика остаётся включённой и может ещё немного «расползтись»
+            // после события стабилизации — вписываем повторно, если
+            // пользователь так и не тронул камеру.
+            [900, 2200].forEach(function (delay) {
+                setTimeout(function () {
+                    if (!userZoomed && !activeNode && !activeEdge) {
+                        cameraCall(function () { network.fit({animation: {duration: 250}}); });
+                    }
+                }, delay);
+            });
+        }
+        applyLabelBudget(true);
+    });
+
+    function showEmpty(message) {
+        const el = document.getElementById('graph-empty');
+        el.textContent = message;
+        el.classList.add('show');
+    }
+    function hideEmpty() {
+        document.getElementById('graph-empty').classList.remove('show');
+    }
+
+    // ---------- Сводка и список групп ----------
+    function updateSummary(vis, view) {
+        if (!vis.events.length) {
+            rangeSummary.textContent = 'Нет событий за период';
+            return;
+        }
+        const groupCount = view ? (view.groupCount || view.nodes.length) : vis.counts.size;
+        const edgeCount = view ? (view.edgeCount || view.edges.length) : vis.pairs.size;
+        rangeSummary.innerHTML = '<b>' + groupCount + '</b> групп · <b>' +
+            edgeCount + '</b> связей · <b>' + vis.events.length + '</b> событий';
+    }
+
+    const listContainer = document.getElementById('band-list');
+    const listTitle = document.getElementById('list-title');
+    const bandTotal = document.getElementById('band-total');
+
+    function renderBandList(vis, view) {
+        listTitle.textContent = 'Группы';
+        // Список совпадает с тем, что нарисовано: группы за выбранный
+        // период (и с учётом фильтров), а не весь архив.
+        const entries = [];
+        if (view && mode === 'graph') {
+            (view.groupNodes || view.nodes).forEach(function (node) {
+                entries.push([node.id, node.mentionsVisible || 0]);
+            });
+        } else {
+            vis.counts.forEach(function (count, band) {
+                entries.push([band, count]);
+            });
+        }
+        entries.sort(function (a, b) {
+            return b[1] - a[1] || a[0].localeCompare(b[0]);
+        });
+        const filtered = entries.filter(function (entry) {
+            return entry[0].toLowerCase().indexOf(currentFilter.toLowerCase()) !== -1;
+        });
+        bandTotal.textContent = currentFilter
+            ? filtered.length + ' найдено'
+            : filtered.length + ' из ' + totalNodeCount;
+        listContainer.innerHTML = '';
+        if (!filtered.length) {
+            listContainer.innerHTML = '<li style="color:#888;">Ничего не найдено</li>';
+            return;
+        }
+        filtered.forEach(function (entry) {
+            const band = entry[0];
+            const base = byId.get(band) || {};
+            const li = document.createElement('li');
+            const name = document.createElement('span');
+            name.className = 'band-name';
+            const dot = document.createElement('span');
+            dot.className = 'band-dot';
+            dot.style.background = base.color || '#7c7869';
+            const text = document.createElement('span');
+            text.textContent = band;
+            name.append(dot, text);
+            const count = document.createElement('span');
+            count.className = 'band-count';
+            count.textContent = entry[1];
+            li.append(name, count);
+            li.dataset.band = band;
+            li.className = activeNode === band ? 'active' : '';
+            li.title = 'Показать группу на графе';
+            li.onclick = function () { focusBand(band); };
+            listContainer.appendChild(li);
+        });
+    }
+
+    // ---------- События ----------
+    function renderList(items) {
+        if (!items.length) return '<li>Нет постов</li>';
+        let html = '';
+        items.forEach(function (item) {
+            html += '<li>' + (item.date || 'Дата не указана');
+            if (item.note) html += ' <i>(' + item.note + ')</i>';
+            if (item.link) {
+                html += '<a href="' + item.link + '" target="_blank" rel="noopener">[Пост]</a>';
+            }
+            html += '</li>';
         });
         return html;
     }
 
-    // Логотип группы в шапке панели — вместо эмодзи, рядом с названием.
+    function eventsForBand(band) {
+        return currentEvents.filter(function (event) {
+            return eventInRange(event) && (event.groups || []).indexOf(band) !== -1;
+        }).sort(function (a, b) {
+            return (b.event_date || '').localeCompare(a.event_date || '');
+        });
+    }
+
+    function renderEventList(vis) {
+        const root = document.getElementById('events-view');
+        const visible = (vis.events || []).filter(function (event) {
+            return !coverOnly || (event.groups || []).some(function (band) {
+                return (bandInfo[band] || {}).is_cover;
+            });
+        }).sort(function (a, b) {
+            return (b.event_date || '').localeCompare(a.event_date || '');
+        });
+        root.innerHTML = '';
+        const heading = document.createElement('h2');
+        heading.textContent = 'События (' + visible.length + ')';
+        root.appendChild(heading);
+        if (!visible.length) {
+            const empty = document.createElement('p');
+            empty.textContent = 'За выбранный период событий нет.';
+            root.appendChild(empty);
+            return;
+        }
+        visible.forEach(function (event) {
+            const card = document.createElement('article');
+            card.className = 'event-card';
+            const title = document.createElement('h3');
+            title.textContent = event.date || 'Дата не указана';
+            card.appendChild(title);
+            const description = document.createElement('p');
+            description.textContent = event.description || 'Описание отсутствует';
+            card.appendChild(description);
+            const groups = Array.isArray(event.groups) ? event.groups : [];
+            if (groups.length) {
+                const p = document.createElement('p');
+                p.appendChild(document.createTextNode('Группы: '));
+                const displayed = coverOnly ? groups.filter(function (band) {
+                    return (bandInfo[band] || {}).is_cover;
+                }) : groups;
+                displayed.forEach(function (band, index) {
+                    if (index) p.appendChild(document.createTextNode(', '));
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'event-group';
+                    button.textContent = band;
+                    button.addEventListener('click', function () { focusBand(band); });
+                    p.appendChild(button);
+                });
+                card.appendChild(p);
+            }
+            const source = document.createElement('p');
+            if (event.link) {
+                const link = document.createElement('a');
+                link.href = event.link;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = 'Открыть исходный пост';
+                source.appendChild(link);
+            }
+            const status = event.source === 'archive'
+                ? (event.is_verified ? 'Проверено' : 'Архив · не проверено')
+                : (event.source === 'manual' ? 'Связь вручную'
+                    : (event.is_verified ? 'Проверено' : 'Не проверено'));
+            source.appendChild(document.createTextNode((event.link ? ' · ' : '') + status));
+            card.appendChild(source);
+            root.appendChild(card);
+        });
+    }
+
+    // ---------- Карточки ----------
     function setPanelTitle(band) {
         const el = document.getElementById('panel-title');
-        el.innerHTML = "";
+        el.innerHTML = '';
         const info = bandInfo[band] || {};
         if (info.logo) {
             const img = document.createElement('img');
@@ -393,8 +1544,6 @@
         el.appendChild(document.createTextNode(band));
     }
 
-    // Соцсети группы: кнопки-ссылки. Строим через DOM (без innerHTML),
-    // чтобы данные из band_info.json не могли вставить разметку.
     function buildSocials(band) {
         const info = bandInfo[band] || {};
         const social = info.social || {};
@@ -417,15 +1566,19 @@
         return frag;
     }
 
-    // Профиль: [логотип + название]  ->  соцсети  ->  число постов  ->  посты  ->  описание
     function showNodeInfo(nodeId) {
         if (window.innerWidth <= 768) document.getElementById('left-panel').classList.remove('open');
-        const items = nodeData[nodeId] || [];
+        highlightNode(nodeId);
+        network.unselectAll();
+        network.selectNodes([nodeId]);
+        const items = eventsForBand(nodeId);
+        const base = byId.get(nodeId) || {};
         const info = bandInfo[nodeId] || {};
+        const comm = commById.get(base.community);
         setPanelTitle(nodeId);
 
         const content = document.getElementById('panel-content');
-        content.innerHTML = "";
+        content.innerHTML = '';
 
         if (info.description) {
             const p = document.createElement('p');
@@ -433,212 +1586,482 @@
             p.textContent = info.description;
             content.appendChild(p);
         }
-
         const details = [];
         if (info.genre) details.push('Жанр: ' + info.genre);
         if (info.lifetime) details.push('Активность: ' + info.lifetime);
         if (info.is_cover) details.push('Кавер-группа');
+        if (comm) details.push('Сообщество #' + (comm.id + 1));
         if (details.length) {
             const p = document.createElement('p');
             p.className = 'band-desc';
             p.textContent = details.join(' · ');
             content.appendChild(p);
         }
-        
-        // 1) Соцсети
+
         content.appendChild(buildSocials(nodeId));
 
-        // 2) Число постов
         const count = document.createElement('div');
         count.className = 'subtitle';
-        count.textContent = "Всего постов: " + items.length;
+        count.textContent = 'Событий за период: ' + items.length +
+            ' · всего в архиве: ' + (base.mentions || 0);
         content.appendChild(count);
 
-        // 3) Список постов (даты + ссылки)
         const ul = document.createElement('ul');
         ul.className = 'post-list';
         ul.innerHTML = renderList(items);
         content.appendChild(ul);
 
-        
+        content.appendChild(buildCommentsSection(nodeId));
 
         document.getElementById('info-panel').style.display = 'block';
+    }
+
+    // ---------- Комментарии к группе ----------
+    function formatCommentDate(value) {
+        if (!value) return '';
+        // SQLite отдаёт naive UTC; без 'Z' браузер трактует его как локальное.
+        const normalized = /Z$|[+-]\d\d:?\d\d$/.test(value) ? value : value + 'Z';
+        const date = new Date(normalized);
+        if (isNaN(date.getTime())) return '';
+        return date.toLocaleString('ru-RU', {
+            day: '2-digit', month: '2-digit', year: '2-digit',
+            hour: '2-digit', minute: '2-digit'
+        });
+    }
+
+    function renderComment(comment) {
+        const item = document.createElement('div');
+        item.className = 'comment';
+        const head = document.createElement('div');
+        head.className = 'comment-head';
+        const author = document.createElement('span');
+        author.className = 'comment-author';
+        author.textContent = comment.author_name || 'Гость';
+        const date = document.createElement('span');
+        date.className = 'comment-date';
+        date.textContent = formatCommentDate(comment.datetime);
+        head.append(author, date);
+        const text = document.createElement('div');
+        text.className = 'comment-text';
+        text.textContent = comment.text || '';
+        item.append(head, text);
+        return item;
+    }
+
+    function buildCommentsSection(band) {
+        const section = document.createElement('section');
+        section.id = 'comments-section';
+        const heading = document.createElement('h4');
+        heading.appendChild(document.createTextNode('Комментарии '));
+        const count = document.createElement('span');
+        count.id = 'comments-count';
+        heading.appendChild(count);
+        section.appendChild(heading);
+
+        const list = document.createElement('div');
+        list.id = 'comments-list';
+        list.appendChild(document.createTextNode('Загружаем…'));
+        section.appendChild(list);
+
+        const form = document.createElement('form');
+        form.id = 'comment-form';
+        form.noValidate = false;
+
+        const honeypot = document.createElement('input');
+        honeypot.type = 'text';
+        honeypot.name = 'website';
+        honeypot.className = 'comment-honeypot';
+        honeypot.tabIndex = -1;
+        honeypot.autocomplete = 'off';
+        honeypot.setAttribute('aria-hidden', 'true');
+
+        const author = document.createElement('input');
+        author.type = 'text';
+        author.name = 'author_name';
+        author.placeholder = 'Ваше имя';
+        author.maxLength = 60;
+        author.required = true;
+        try { author.value = localStorage.getItem('gigs_comment_author') || ''; }
+        catch (e) { author.value = ''; }
+
+        const text = document.createElement('textarea');
+        text.name = 'text';
+        text.placeholder = 'Что сказать об этой группе?';
+        text.maxLength = 2000;
+        text.required = true;
+
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.textContent = 'Отправить';
+
+        const status = document.createElement('div');
+        status.id = 'comment-status';
+
+        form.append(honeypot, author, text, submit, status);
+        section.appendChild(form);
+
+        function setStatus(message, kind) {
+            status.textContent = message || '';
+            status.className = kind || '';
+        }
+
+        function load() {
+            fetch('/api/group-comments?group=' + encodeURIComponent(band),
+                  {cache: 'no-store'})
+                .then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    return response.json();
+                })
+                .then(function (data) {
+                    const comments = data.comments || [];
+                    list.innerHTML = '';
+                    count.textContent = comments.length ? '(' + comments.length + ')' : '';
+                    if (!comments.length) {
+                        const empty = document.createElement('div');
+                        empty.className = 'comment-empty';
+                        empty.textContent = 'Пока никто не оставил комментарий.';
+                        list.appendChild(empty);
+                    } else {
+                        comments.forEach(function (comment) {
+                            list.appendChild(renderComment(comment));
+                        });
+                    }
+                })
+                .catch(function () {
+                    list.innerHTML = '';
+                    const empty = document.createElement('div');
+                    empty.className = 'comment-empty';
+                    empty.textContent = 'Не удалось загрузить комментарии.';
+                    list.appendChild(empty);
+                });
+        }
+
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            const authorName = author.value.trim();
+            const commentText = text.value.trim();
+            if (authorName.length < 2) { setStatus('Имя: минимум 2 символа', 'err'); return; }
+            if (commentText.length < 2) { setStatus('Текст: минимум 2 символа', 'err'); return; }
+            submit.disabled = true;
+            setStatus('Отправляем…', '');
+            fetch('/api/group-comments', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    group: band,
+                    author_name: authorName,
+                    text: commentText,
+                    website: honeypot.value
+                })
+            }).then(async function (response) {
+                let payload = {};
+                try { payload = await response.json(); } catch (e) {}
+                if (!response.ok) throw new Error(payload.detail || ('HTTP ' + response.status));
+                if (payload.comment) {
+                    const empty = list.querySelector('.comment-empty');
+                    if (empty) empty.remove();
+                    list.appendChild(renderComment(payload.comment));
+                    const nowCount = list.querySelectorAll('.comment').length;
+                    count.textContent = '(' + nowCount + ')';
+                }
+                try { localStorage.setItem('gigs_comment_author', authorName); }
+                catch (e) { /* приватный режим — просто не запоминаем имя */ }
+                text.value = '';
+                setStatus('Спасибо! Комментарий добавлен.', 'ok');
+            }).catch(function (error) {
+                setStatus(error.message || 'Не удалось отправить', 'err');
+            }).finally(function () {
+                submit.disabled = false;
+            });
+        });
+
+        load();
+        return section;
     }
 
     function showEdgeInfo(edgeId) {
         if (window.innerWidth <= 768) document.getElementById('left-panel').classList.remove('open');
-        var edge = edges.get(edgeId);
-        var key1 = edge.from + "|" + edge.to;
-        var key2 = edge.to + "|" + edge.from;
-        var items = edgeData[key1] || edgeData[key2] || [];
-
-        document.getElementById('panel-title').innerText = "🤝 " + edge.from + " + " + edge.to;
-
+        const edge = edgesDS.get(edgeId);
+        if (!edge || edge.__layout) return;
+        highlightEdge(edgeId);
+        network.unselectAll();
+        network.selectEdges([edgeId]);
+        const key = edge.from < edge.to ? edge.from + '|' + edge.to : edge.to + '|' + edge.from;
+        const pair = currentVisible.pairs.get(key);
+        const items = pair ? pair.events.slice().sort(function (a, b) {
+            return (b.event_date || '').localeCompare(a.event_date || '');
+        }) : [];
+        document.getElementById('panel-title').textContent = '🤝 ' + edge.from + ' + ' + edge.to;
         const content = document.getElementById('panel-content');
-        content.innerHTML = "";
-
+        content.innerHTML = '';
         const count = document.createElement('div');
         count.className = 'subtitle';
-        count.textContent = "Играли вместе: " + items.length + " раз(а)";
+        count.textContent = 'Играли вместе за период: ' + (pair ? pair.count : 0) + ' раз(а)';
         content.appendChild(count);
-
         const ul = document.createElement('ul');
         ul.className = 'post-list';
         ul.innerHTML = renderList(items);
         content.appendChild(ul);
-
         document.getElementById('info-panel').style.display = 'block';
     }
 
-    const listContainer = document.getElementById('band-list');
-    function renderBandList() {
-        listContainer.innerHTML = "";
-        const filtered = allBands.filter(b => b.toLowerCase().includes(currentFilter.toLowerCase()));
-
-        if (filtered.length === 0) {
-            listContainer.innerHTML = "<li style='color: #888;'>Ничего не найдено</li>";
-            return;
-        }
-
-        filtered.forEach(band => {
-            const li = document.createElement('li');
-            const name = document.createElement('span');
-            name.textContent = band;
-            const count = document.createElement('span');
-            count.className = 'band-count';
-            count.textContent = filteredNodeCounts[band] || 0;
-            li.append(name, count);
-            li.onclick = () => {
-                network.focus(band, { scale: 1.5, animation: { duration: 500, easingFunction: 'easeInOutQuad' } });
-                network.selectNodes([band]);
-                showNodeInfo(band);
-            };
-            listContainer.appendChild(li);
+    function focusNode(id, force) {
+        const position = network.getPositions([id])[id];
+        if (!position) return;
+        const current = network.getScale();
+        const target = Math.max(force ? 1.15 : 0.95, Math.min(2.4, current));
+        userZoomed = true;
+        cameraCall(function () {
+            network.moveTo({
+                position: {x: position.x, y: position.y},
+                scale: target,
+                animation: {duration: 450, easingFunction: 'easeInOutQuad'},
+            });
         });
     }
 
-    function renderEventList() {
-        const root = document.getElementById('events-view');
-        const range = getTimeRange();
-        const visibleEvents = currentEvents.filter(function (event) {
-            return eventInTimeRange(event, range) &&
-                (!coverFilter.checked || event.groups.some(function (band) {
-                    return (bandInfo[band] || {}).is_cover;
-                }));
-        });
-        root.innerHTML = '';
-        const heading = document.createElement('h2');
-        heading.textContent = 'События (' + visibleEvents.length + ')';
-        root.appendChild(heading);
-        if (!visibleEvents.length) {
-            const empty = document.createElement('p');
-            empty.textContent = 'За выбранный период событий нет.';
-            root.appendChild(empty);
-            return;
+    function focusBand(band) {
+        const base = byId.get(band);
+        if (!base) return;
+        if (mode !== 'graph') {
+            mode = 'graph';
+            updateViewButtons();
+            renderNow();
         }
+        showNodeInfo(band);
+        focusNode(band, true);
+    }
 
-        visibleEvents.forEach(function (event) {
-            const card = document.createElement('article');
-            card.className = 'event-card';
-            const title = document.createElement('h3');
-            title.textContent = event.date || 'Дата не указана';
-            card.appendChild(title);
-            const description = document.createElement('p');
-            description.textContent = event.description || 'Описание отсутствует';
-            card.appendChild(description);
-            if (event.groups.length) {
-                const groups = document.createElement('p');
-                groups.appendChild(document.createTextNode('Группы: '));
-                const displayedGroups = coverFilter.checked
-                    ? event.groups.filter(band => (bandInfo[band] || {}).is_cover)
-                    : event.groups;
-                displayedGroups.forEach(function (band, index) {
-                    if (index) groups.appendChild(document.createTextNode(', '));
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = 'event-group';
-                    button.textContent = band;
-                    button.addEventListener('click', function () {
-                        switchView('graph');
-                        network.focus(band, { scale: 1.5, animation: { duration: 500 } });
-                        network.selectNodes([band]);
-                        showNodeInfo(band);
-                    });
-                    groups.appendChild(button);
-                });
-                card.appendChild(groups);
-            }
-            const source = document.createElement('p');
-            if (event.link) {
-                const link = document.createElement('a');
-                link.href = event.link;
-                link.target = '_blank';
-                link.rel = 'noopener noreferrer';
-                link.textContent = 'Открыть исходный пост';
-                source.appendChild(link);
-            }
-            source.appendChild(document.createTextNode(
-                (event.link ? ' · ' : '') +
-                (event.is_verified ? 'Проверено' : 'Не проверено')
-            ));
-            card.appendChild(source);
-            root.appendChild(card);
+    function closeInfoPanel() {
+        document.getElementById('info-panel').style.display = 'none';
+        clearHighlight();
+        network.unselectAll();
+    }
+
+    // ---------- Режимы ----------
+    function updateViewButtons() {
+        document.querySelectorAll('#view-switch button').forEach(function (button) {
+            const view = button.dataset.view;
+            button.classList.toggle('active', view === mode);
         });
+        document.getElementById('mynetwork').style.display = mode === 'events' ? 'none' : 'block';
+        document.getElementById('events-view').style.display = mode === 'events' ? 'block' : 'none';
+        document.getElementById('left-panel').style.display = mode === 'events' ? 'none' : '';
+        document.getElementById('panel-toggle').style.display = mode === 'events' ? 'none' : '';
+        if (mode === 'events') document.getElementById('info-panel').style.display = 'none';
+        edgeSelect.disabled = mode !== 'graph';
+        isolatedFilter.disabled = mode !== 'graph';
+        const zoomControls = document.getElementById('zoom-controls');
+        if (zoomControls) zoomControls.style.display = mode === 'events' ? 'none' : '';
+        if (mode === 'events') {
+            hideGraphLoader();
+            network.setOptions({physics: {enabled: false}});
+        }
     }
 
     function switchView(view) {
-        const showEvents = view === 'events';
-        document.getElementById('mynetwork').style.display = showEvents ? 'none' : 'block';
-        document.getElementById('events-view').style.display = showEvents ? 'block' : 'none';
-        document.getElementById('left-panel').style.display = showEvents ? 'none' : '';
-        document.getElementById('panel-toggle').style.display = showEvents ? 'none' : '';
-        if (showEvents) document.getElementById('info-panel').style.display = 'none';
-        document.querySelectorAll('#view-switch button').forEach(function (button) {
-            button.classList.toggle('active', button.dataset.view === view);
-        });
-        if (!showEvents) network.redraw();
+        mode = view;
+        updateViewButtons();
+        if (view === 'events') {
+            clearHighlight();
+            renderEventList(currentVisible);
+            updateSummary(currentVisible, null);
+            document.getElementById('info-panel').style.display = 'none';
+        } else {
+            // Возвращаемся к тому же набору данных, физику включаем снова.
+            renderNow();
+        }
     }
 
-    document.getElementById('search-input').addEventListener('input', function (e) {
-        currentFilter = e.target.value;
-        renderBandList();
+    let currentView = {nodes: [], edges: []};
+
+    function renderNow() {
+        const vis = computeVisible();
+        currentVisible = vis;
+        if (mode === 'events') {
+            hideGraphLoader();
+            renderBandList(vis, null);
+            renderEventList(vis);
+            updateSummary(vis, null);
+            return;
+        }
+        const view = buildGraphView(vis);
+        currentView = view;
+        renderBandList(vis, view);
+        renderEventList(vis);
+        updateSummary(vis, view);
+        drawGraph(view);
+        reapplyHighlight();
+    }
+
+    function scheduleGraphRender(delay) {
+        showGraphLoader('Перестраиваем граф…');
+        clearTimeout(renderTimer);
+        // Даём браузеру отрисовать индикатор до тяжёлой перестройки.
+        renderTimer = setTimeout(renderNow, delay === undefined ? 35 : delay);
+    }
+
+    // ---------- Диапазон дат: единый браш ----------
+    function dayAtX(clientX) {
+        const rect = rangeBrush.getBoundingClientRect();
+        if (!rect.width) return rangeStart;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        return pctToDay(ratio * 100);
+    }
+
+    function previewRange() {
+        updateRangeVisual();
+        const preview = computeVisible();
+        currentVisible = preview;
+        updateSummary(preview, null);
+    }
+
+    function setRange(start, end, render, freezeView) {
+        const fixed = clampDays(start, end);
+        rangeStart = fixed.start;
+        rangeEnd = fixed.end;
+        if (!freezeView) {
+            updateViewport();
+        }
+        buildHistoryBuckets();
+        previewRange();
+        if (render) scheduleGraphRender();
+    }
+
+    let brushDrag = null;
+
+    rangeBrush.addEventListener('pointerdown', function (event) {
+        if (!allDays.length || event.button !== 0) return;
+        event.preventDefault();
+        let mode = 'move';
+        if (event.target === brushStart) mode = 'start';
+        else if (event.target === brushEnd) mode = 'end';
+        stopViewAnimation();
+        brushDrag = {
+            mode: mode,
+            pointerId: event.pointerId,
+            lastX: event.clientX,
+            start: rangeStart,
+            end: rangeEnd,
+        };
+        brushSelection.classList.add('dragging');
+        try { rangeBrush.setPointerCapture(event.pointerId); } catch (e) {}
     });
 
-    document.querySelectorAll('#view-switch button').forEach(function (button) {
-        button.addEventListener('click', function () {
-            switchView(button.dataset.view);
-        });
+    rangeBrush.addEventListener('pointermove', function (event) {
+        if (!brushDrag) return;
+        event.preventDefault();
+        const rect = rangeBrush.getBoundingClientRect();
+        const daysPerPx = (viewEndDay - viewStartDay) / Math.max(1, rect.width);
+        const dx = event.clientX - brushDrag.lastX;
+        if (Math.abs(dx) < 0.5) return;
+        brushDrag.lastX = event.clientX;
+        const dayDelta = Math.round(dx * daysPerPx);
+        if (!dayDelta) return;
+        if (brushDrag.mode === 'start') {
+            // Пока тянем край — окно таймлайна стоит; браш меняется внутри.
+            const nextStart = Math.max(viewStartDay,
+                Math.min(rangeStart + dayDelta, rangeEnd - 1));
+            setRange(nextStart, rangeEnd, false, true);
+        } else if (brushDrag.mode === 'end') {
+            const nextEnd = Math.min(viewEndDay,
+                Math.max(rangeEnd + dayDelta, rangeStart + 1));
+            setRange(rangeStart, nextEnd, false, true);
+        } else {
+            setRange(rangeStart + dayDelta, rangeEnd + dayDelta, false);
+        }
     });
-    timelineSlider.addEventListener('input', function () {
-        updateTimelineLabel();
-        applyFilters();
+
+    function endBrushDrag(event) {
+        if (!brushDrag) return;
+        const wasResize = brushDrag.mode === 'start' || brushDrag.mode === 'end';
+        brushDrag = null;
+        brushSelection.classList.remove('dragging');
+        try { rangeBrush.releasePointerCapture(event.pointerId); } catch (e) {}
+        if (wasResize) {
+            // Вторая фаза: после изменения браша плавно меняем длину окна.
+            const fromStart = viewStartDay, fromEnd = viewEndDay;
+            updateViewport();
+            const targetStart = viewStartDay, targetEnd = viewEndDay;
+            viewStartDay = fromStart;
+            viewEndDay = fromEnd;
+            buildHistoryBuckets();
+            updateRangeVisual();
+            if (targetStart !== fromStart || targetEnd !== fromEnd) {
+                animateViewport(targetStart, targetEnd, 420);
+                setTimeout(scheduleGraphRender, 450);
+            } else {
+                scheduleGraphRender();
+            }
+        } else {
+            scheduleGraphRender();
+        }
+    }
+    rangeBrush.addEventListener('pointerup', endBrushDrag);
+    rangeBrush.addEventListener('pointercancel', endBrushDrag);
+
+    function nudgeRange(which, delta) {
+        if (which === 'start') setRange(rangeStart + delta, rangeEnd, true);
+        else setRange(rangeStart, rangeEnd + delta, true);
+    }
+
+    brushStart.addEventListener('keydown', function (event) {
+        const step = event.shiftKey ? 7 : 1;
+        if (event.key === 'ArrowLeft') { event.preventDefault(); nudgeRange('start', -step); }
+        if (event.key === 'ArrowRight') { event.preventDefault(); nudgeRange('start', step); }
+        if (event.key === 'Home') { event.preventDefault(); setRange(minDay, rangeEnd, true); }
     });
-    timeStep.addEventListener('change', function () {
-        updateTimelineLabel();
-        applyFilters();
+    brushEnd.addEventListener('keydown', function (event) {
+        const step = event.shiftKey ? 7 : 1;
+        if (event.key === 'ArrowLeft') { event.preventDefault(); nudgeRange('end', -step); }
+        if (event.key === 'ArrowRight') { event.preventDefault(); nudgeRange('end', step); }
+        if (event.key === 'End') { event.preventDefault(); setRange(rangeStart, maxDay, true); }
+    });
+
+    edgeSelect.addEventListener('change', function () {
+        edgeMin = Number(edgeSelect.value);
+        scheduleGraphRender();
+    });
+    isolatedFilter.addEventListener('change', function () {
+        hideIsolated = isolatedFilter.checked;
+        scheduleGraphRender();
     });
     coverFilter.addEventListener('change', function () {
-        if (coverFilter.checked &&
-                !window.confirm('Показать только группы, отмеченные как кавер-группы?')) {
-            coverFilter.checked = false;
+        if (coverFilter.checked) {
+            const message = coverGroupCount
+                ? 'Показать только кавер-группы? На графе останутся только группы с флагом is_cover.'
+                : 'Ни одна группа пока не отмечена как кавер-группа. Граф станет пустым. Всё равно включить?';
+            if (!window.confirm(message)) {
+                coverFilter.checked = false;
+                coverOnly = false;
+                return;
+            }
         }
-        applyFilters();
+        coverOnly = coverFilter.checked;
+        scheduleGraphRender();
     });
-
-    updateTimelineBounds(true);
-    applyFilters();
-
-    network.on("click", function (params) {
+    document.getElementById('search-input').addEventListener('input', function (event) {
+        currentFilter = event.target.value;
+        renderBandList(currentVisible, currentView);
+    });
+    document.querySelectorAll('#view-switch button').forEach(function (button) {
+        button.addEventListener('click', function () { switchView(button.dataset.view); });
+    });
+    // ---------- Клики ----------
+    network.on('click', function (params) {
         if (params.nodes.length > 0) {
-            showNodeInfo(params.nodes[0]);
+            const id = params.nodes[0];
+            if (typeof id === 'string' && id.indexOf('__anchor__') === 0) return;
+            showNodeInfo(id);
+            focusNode(id, false);
         } else if (params.edges.length > 0) {
             showEdgeInfo(params.edges[0]);
         } else {
-            document.getElementById('info-panel').style.display = 'none';
+            closeInfoPanel();
         }
     });
 
-    // ===== Авто-обновление: новые посты появляются без перезагрузки =====
+    // ---------- Авто-обновление ----------
     const statusEl = document.getElementById('live-status');
     let statusTimer = null;
     function setStatus(text, flash) {
@@ -646,31 +2069,32 @@
         statusEl.textContent = text;
         statusEl.classList.add('show');
         statusEl.classList.toggle('flash', !!flash);
-        statusTimer = setTimeout(() => statusEl.classList.remove('show', 'flash'), flash ? 5000 : 2000);
+        statusTimer = setTimeout(function () {
+            statusEl.classList.remove('show', 'flash');
+        }, flash ? 5000 : 2000);
     }
 
-    // Инкрементально применяем новый граф: существующие узлы сохраняют позиции
-    // (камера не сбрасывается), добавляются только новые, удаляются пропавшие.
     function applyUpdate(payload) {
-        visNodes = payload.nodes || [];
-        visEdges = payload.edges || [];
-        nodeData = payload.node_metadata || {};
-        edgeData = payload.edge_metadata || {};
+        baseNodes = payload.nodes || [];
+        baseEdges = payload.edges || [];
         currentEvents = payload.events || [];
+        communities = payload.communities || [];
         bandInfo = payload.band_info || {};
-        updateTimelineBounds(false);
-        applyFilters();
+        rebuildIndexes();
+        refreshCoverFilter();
+        recomputeDayBounds();
+        renderNow();
         currentVersion = payload.version;
     }
 
     async function checkForUpdates() {
         if (document.hidden) return;
         try {
-            const r = await fetch('/api/network/version', { cache: 'no-store' });
+            const r = await fetch('/api/network/version', {cache: 'no-store'});
             if (!r.ok) return;
             const j = await r.json();
             if (j.version && j.version !== currentVersion) {
-                const dr = await fetch('/api/network/data', { cache: 'no-store' });
+                const dr = await fetch('/api/network/data', {cache: 'no-store'});
                 if (!dr.ok) return;
                 const payload = await dr.json();
                 applyUpdate(payload);
@@ -678,10 +2102,62 @@
             }
         } catch (e) { /* сеть моргнула — повторим на следующем тике */ }
     }
-
     setInterval(checkForUpdates, POLL_MS);
-    // Возвращаясь на вкладку, проверяем сразу, не ждём тика.
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdates(); });
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) checkForUpdates();
+    });
+
+    window.addEventListener('resize', function () {
+        buildHistoryBuckets();
+        updateRangeVisual();
+    });
+
+    // ---------- Кнопки зума и закрытия карточки ----------
+    function zoomBy(factor, duration) {
+        const scale = Math.max(0.05, Math.min(4, network.getScale() * factor));
+        userZoomed = true;
+        if (zoomLevelEl) {
+            zoomLevelEl.textContent = Math.round(scale * 100) + '%';
+        }
+        cameraCall(function () {
+            network.moveTo({scale: scale,
+                animation: {duration: duration || 220}});
+        });
+    }
+    document.getElementById('zoom-in').addEventListener('click', function () { zoomBy(1.4); });
+    document.getElementById('zoom-out').addEventListener('click', function () { zoomBy(1 / 1.4); });
+    document.getElementById('zoom-fit').addEventListener('click', function () {
+        userZoomed = false;
+        cameraCall(function () {
+            network.fit({animation: {duration: 300}});
+        });
+    });
+
+    // После перетаскивания браша курсор часто остаётся над таймлайном.
+    // Прокидываем wheel в зум графа, иначе кажется, что зум «сломался».
+    let lastControlWheel = 0;
+    timeControls.addEventListener('wheel', function (event) {
+        if (!allDays.length) return;
+        event.preventDefault();
+        const now = performance.now();
+        if (now - lastControlWheel < 45) return;
+        lastControlWheel = now;
+        zoomBy(event.deltaY < 0 ? 1.14 : (1 / 1.14), 90);
+    }, {passive: false});
+
+    const closePanel = document.getElementById('close-panel');
+    closePanel.addEventListener('click', closeInfoPanel);
+    closePanel.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); closeInfoPanel(); }
+    });
+
+    // ---------- Старт ----------
+    recomputeDayBounds();
+    updateViewButtons();
+    renderNow();
+    setTimeout(updateZoomLabel, 100);
+    // Страховка: во время анимаций fit/zoom событие zoom приходит не всегда.
+    setInterval(updateZoomLabel, 300);
 })();
 </script>
 {% endblock %}

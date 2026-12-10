@@ -1,0 +1,42 @@
+{
+  "venues": {
+    "TNT": "TNT Rock Club",
+    "Реактор": "club Reactor",
+    "GROWLING": "Growling Bar",
+    "FIVE-NO": "Bar №5 / FIVE-NO (Grodno)",
+    "tntrockclub": "TNT Rock Club handle",
+    "tnrockclub": "TNT Rock Club handle",
+    "reaktorclub": "club Reactor handle",
+    "beer.wine.bar": "Beer&Wine venue handle",
+    "beer wine bar": "Beer&Wine venue",
+    "beerandwine": "Beer&Wine venue",
+    "beer & wine": "Beer&Wine venue",
+    "beer & wine bar": "Beer&Wine venue"
+  },
+  "media_collectives": {
+    "Отдел Местной Продукции": "local music media / release talk show",
+    "ПОДПОЛЬНЫЙ ВЕСТНИК": "Telegram media channel",
+    "ПОЛНОЧНЫЙ ВЕСТНИК": "Telegram media channel"
+  },
+  "people": {
+    "Евгений Мороз": "promoter / influencer",
+    "Денис Кот": "media host",
+    "Кирилл Шум": "media host / producer",
+    "Егор Бобов": "DJ / media person"
+  },
+  "malformed_groups": {
+    "KATE MOBILE MERIT": "concatenation of KATE MOBILE and MERIT",
+    "Marie Chante Juelle Elle Telephone": "concatenation of several artists from one lineup",
+    "Burlesque Innuendo": "concatenation of Burlesque and Innuendo"
+  },
+  "noise": {
+    "secret guest": "placeholder for an unnamed act",
+    "rock karaoke": "event format",
+    "DJ": "DJ act, not a band",
+    "punk rock": "genre, not a band",
+    "тематическое рок караоке": "event activity, not a band"
+  },
+  "review": {
+    "WHISKEY BAR": "could be a venue or a band"
+  }
+}

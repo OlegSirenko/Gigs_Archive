@@ -1,6 +1,7 @@
 import os
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse
@@ -26,6 +27,9 @@ def create_app() -> FastAPI:
         docs_url=None, 
         redoc_url=None,
     )
+    # /network отдаёт ~1 МБ JSON (узлы, связи, история событий). gzip сжимает
+    # его в ~10 раз; на маленьких ответах middleware ничего не делает.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     # 0. Гарантируем существование таблиц:
     #    - общая база бота (users, posters) — gigs_archive.db
@@ -33,6 +37,15 @@ def create_app() -> FastAPI:
     # create_all() идемпотентен: уже созданные таблицы и данные не трогаются.
     init_web_db()
     init_articles_db()
+
+    # Старый архив гигов (clean_gigs_dataset.json -> web_archive_gigs):
+    # импортируется один раз, пока таблица пустая. Отключается
+    # WEB_ARCHIVE_AUTOLOAD=0; повторный импорт — `python -m web.archive`.
+    try:
+        from web.archive import autoload_if_empty
+        autoload_if_empty()
+    except Exception as exc:            # сайт должен подняться даже без архива
+        print(f"[web] archive autoload skipped: {exc}")
 
     # Веб-база афиш (posters_web.db): таблица настроек + копия одобренных
     # событий из базы бота. Идемпотентно; базу бота не меняем никогда.

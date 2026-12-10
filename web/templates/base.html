@@ -7,7 +7,7 @@
   <!-- SEO / social meta tags (Google & Yandex snippets) -->
   {% block meta %}
   <meta name="description" content="{% block description %}{{ site_description }}{% endblock %}">
-  <meta name="robots" content="index, follow">
+  <meta name="robots" content="{% block robots %}index, follow{% endblock %}">
   <!-- Favicon / Telegram link-preview icon -->
   <link rel="icon" type="image/jpeg" href="/static/img/logo.jpg">
   {% if canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}

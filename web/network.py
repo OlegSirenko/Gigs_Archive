@@ -6,8 +6,12 @@ pre-generated static ``index.html`` file.
 
 Data sources
 ------------
-* ``posters_web.db`` -> table ``web_posters`` — approved, non-cancelled events
-  (the same lightweight mirror the rest of the site reads).
+* ``posters_web.db`` -> table ``web_archive_gigs`` — the canonical event
+  dataset imported from ``clean_gigs_dataset.json``. This is the ONLY source
+  of events for the graph; new approved posts are merged into the JSON by
+  ``web.archive_events sync`` and then re-imported.
+* ``web_posters`` is read only for cancellation flags (cancelled events are
+  hidden even if they are still present in the dataset).
 * ``bands.json``         — canonical band name -> aliases.
 * ``manual_edges.json``  — hand-curated links between bands.
 * ``exclusions.json``    — posts where a given band must NOT be counted.
@@ -34,6 +38,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 
 from web.config import STATIC_ROOT_DIR, settings
+from web.event_utils import is_digest_entry
 
 try:
     import networkx as nx
@@ -75,6 +80,29 @@ _LOGO_LAST_TRY = {}         # группа -> monotonic-время послед�
 DEFAULT_USERNAME = settings.telegram_channel
 CHANNEL_USERNAMES = {}  # если каналов несколько: {'1234567890': 'GigsArchive'}
 
+# --- Исторический архив (clean_gigs_dataset.json -> web_archive_gigs) ---
+# Старые гиги не попадают в базу бота, поэтому лежат отдельной таблицей в
+# posters_web.db (см. web/archive.py). Граф читает их напрямую: у парсера уже
+# есть готовый список групп, поэтому regex по тексту для архива не нужен.
+ARCHIVE_DATASET = os.path.join(NETWORK_DATA_DIR, "clean_gigs_dataset.json")
+# "known" — только группы из bands.json (канонические имена + алиасы);
+# "all"   — плюс группы, которых нет в bands.json (но не реже MIN_MENTIONS).
+ARCHIVE_GROUPS_MODE = os.environ.get(
+    "NETWORK_ARCHIVE_GROUPS", "known").strip().lower()
+ARCHIVE_MIN_MENTIONS = int(
+    os.environ.get("NETWORK_ARCHIVE_MIN_MENTIONS", "2"))
+# В режиме "all" линей-апы фестивалей (100+ групп) дают комбинаторный
+# взрыв связей, поэтому такие события пропускаются. В режиме "known"
+# ограничение не применяется: местные фестивали на 20-30 групп важны,
+# а гигантские зарубежные лайн-апы и так не содержат групп из bands.json.
+# 0 — не ограничивать.
+ARCHIVE_MAX_GROUPS = int(
+    os.environ.get("NETWORK_ARCHIVE_MAX_GROUPS", "15"))
+# Имена, которые парсер иногда кладёт в groups, но это не группы: площадки,
+# медиа, люди, склейки нескольких артистов. В режиме "all" они пропускаются,
+# чтобы не создавать ложные хабы (TNT, Реактор, Growling Bar и т.п.).
+NON_BAND_JSON = os.path.join(NETWORK_DATA_DIR, "non_band_groups.json")
+
 # Палитра в стиле сайта Gigs Archive (gold / red / purple / green на тёмном).
 COLORS = ['#F4D03F', '#E74C3C', '#9B59B6', '#27AE60', '#F5EFDC',
           '#E67E22', '#3498DB', '#1ABC9C', '#E84393', '#A855F7',
@@ -86,8 +114,32 @@ COLORS = ['#F4D03F', '#E74C3C', '#9B59B6', '#27AE60', '#F5EFDC',
 # стабилизация — сохраняем поведение как есть).
 NET_OPTIONS = {
     "physics": {
-        "stabilization": {"enabled": True, "iterations": 300, "fit": True}
-    }
+        "enabled": True,
+        "solver": "barnesHut",
+        "barnesHut": {
+            "gravitationalConstant": -8000,
+            "centralGravity": 0.12,
+            "springLength": 220,
+            "springConstant": 0.02,
+            "damping": 0.18,
+            "avoidOverlap": 0.5,
+        },
+        "maxVelocity": 50,
+        "minVelocity": 0.75,
+        "stabilization": {
+            "enabled": True,
+            "iterations": 800,
+            "updateInterval": 25,
+            "fit": True,
+        },
+    },
+    "edges": {"smooth": False},
+    "interaction": {
+        "hover": True,
+        "tooltipDelay": 200,
+        "hideEdgesOnDrag": True,
+        "hideEdgesOnZoom": True,
+    },
 }
 
 # Кэш: сборка графа перебирает все посты × все группы × алиасы (regex),
@@ -297,8 +349,162 @@ def strip_html(text):
 # ==========================================
 # 3. Сбор связей и упоминаний из БД
 # ==========================================
+def _load_archive_rows():
+    """Прочитать исторические гиги из posters_web.db.
+
+    Таблица может отсутствовать (старая база / импорт ещё не запускали) —
+    тогда архив просто не участвует в графе, ошибка не всплывает.
+    """
+    db_path = settings.web_database_path
+    if not os.path.isfile(db_path):
+        return []
+    try:
+        with sqlite3.connect(db_path) as conn:
+            try:
+                return conn.execute(
+                    """
+                    SELECT link, event_date, message_description, photo_text,
+                           place, groups_json, is_verified, is_declined
+                    FROM web_archive_gigs
+                    ORDER BY event_date IS NULL, event_date
+                    """
+                ).fetchall()
+            except sqlite3.Error as exc:
+                # Старая схема до миграции: статусов ещё нет, всё pending.
+                if "no such column" not in str(exc).lower():
+                    raise
+                rows = conn.execute(
+                    """
+                    SELECT link, event_date, message_description, photo_text,
+                           place, groups_json
+                    FROM web_archive_gigs
+                    ORDER BY event_date IS NULL, event_date
+                    """
+                ).fetchall()
+                return [tuple(row) + (0, 0) for row in rows]
+    except sqlite3.Error as exc:
+        if "no such table" not in str(exc).lower():
+            print(f"[network] не удалось прочитать web_archive_gigs: {exc}")
+        return []
+
+
+def _load_non_band_groups():
+    """casefold-имена площадок/медиа/людей из non_band_groups.json.
+
+    Категория ``review`` не исключается автоматически: это спорные имена,
+    которые остаются в графе, пока их не уберут из bands.json вручную.
+    """
+    raw = _load_json(NON_BAND_JSON, {})
+    names = set()
+    if not isinstance(raw, dict):
+        return names
+    for category, entries in raw.items():
+        if category == "review":
+            continue
+        if isinstance(entries, dict):
+            names.update(str(k).strip().casefold() for k in entries)
+        elif isinstance(entries, (list, tuple)):
+            names.update(str(k).strip().casefold() for k in entries)
+    return names
+
+
+def _band_lookup(bands_dict):
+    """casefold -> каноническое имя. Алиасы из bands.json схлопываются в
+    каноническое имя, чтобы «стой!стреляют» и «Стой! Стреляют!» не стали
+    двумя разными узлами."""
+    lookup = {}
+    for canonical, aliases in bands_dict.items():
+        lookup[canonical.casefold()] = canonical
+        for alias in aliases:
+            lookup[alias.casefold()] = canonical
+    return lookup
+
+
+def _compile_band_pattern(bands_dict):
+    """Один скомпилированный regex на все канонические имена и алиасы.
+
+    Раньше для каждого поста перебирались все группы × алиасы (на архиве
+    это ~2.3 млн поисков и несколько секунд). Одна альтернация с словарными
+    границами делает то же за один проход по тексту.
+    """
+    mapping = {}
+    terms = []
+    for canonical, aliases in bands_dict.items():
+        for term in [canonical] + list(aliases):
+            term = str(term).strip()
+            if not term:
+                continue
+            key = term.casefold()
+            if key in mapping:
+                continue
+            mapping[key] = canonical
+            terms.append(term)
+    if not terms:
+        return None, mapping
+    # Длинные термины первыми: «deaf» не должен перехватывать «deafless».
+    terms.sort(key=len, reverse=True)
+    pattern = re.compile(
+        r'(?<![\w])(' + '|'.join(re.escape(t) for t in terms) + r')(?![\w])',
+        re.IGNORECASE,
+    )
+    return pattern, mapping
+
+
+def _regex_bands(text, pattern, mapping):
+    """Множество канонических групп, найденных в тексте."""
+    if not text or pattern is None:
+        return set()
+    return {mapping[m.group(0).casefold()] for m in pattern.finditer(text)}
+
+
+def _date_parts(value):
+    """(ISO для фильтра, DD.MM.YYYY для подписей) или («», «Дата не указана»)."""
+    iso = str(value or "")[:10]
+    try:
+        dt = datetime.strptime(iso, "%Y-%m-%d")
+        return iso, dt.strftime("%d.%m.%Y")
+    except ValueError:
+        return "", "Дата не указана"
+
+
+def _manual_date_parts(value):
+    """Дата ручной связи: ISO или DD.MM.YYYY -> (ISO, DD.MM.YYYY).
+
+    «Вручную» и пустые значения остаются без даты: такие связи видны только
+    в режиме «Всё время» и не ломают фильтр по диапазону.
+    """
+    raw = str(value or "").strip()
+    if not raw or raw.casefold() == "вручную":
+        return "", raw or "Вручную"
+    iso = raw[:10]
+    try:
+        dt = datetime.strptime(iso, "%Y-%m-%d")
+    except ValueError:
+        try:
+            dt = datetime.strptime(raw, "%d.%m.%Y")
+        except ValueError:
+            return "", raw
+    return dt.strftime("%Y-%m-%d"), dt.strftime("%d.%m.%Y")
+
+
+def _poster_link(chat_id, msg_id) -> str:
+    """Публичная ссылка на пост канала (https://t.me/<username>/<id>)."""
+    if not chat_id or not msg_id:
+        return ""
+    chat_str = str(chat_id)
+    if chat_str.startswith('-100'):
+        chat_str = chat_str[4:]
+    elif chat_str.startswith('-'):
+        chat_str = chat_str[1:]
+    username = CHANNEL_USERNAMES.get(chat_str) or DEFAULT_USERNAME
+    return f"https://t.me/{username}/{msg_id}"
+
+
 def _build_data():
     bands_dict = _load_bands()
+    band_lookup = _band_lookup(bands_dict)
+    band_pattern, band_pattern_map = _compile_band_pattern(bands_dict)
+    non_band = _load_non_band_groups()
     manual_edges = _load_manual_edges()
     exclusions = _load_exclusions()
     band_info = _load_band_info()
@@ -317,100 +523,157 @@ def _build_data():
     edge_metadata = defaultdict(list)   # (b1, b2) sorted -> [ {date, link, note?} ]
     node_metadata = defaultdict(list)   # band -> [ {date, link, note?} ]
     events = []
+    archive_event_groups = {}   # link -> set(groups) для дедупликации ручных связей
     exclusion_hits = 0
+    archive_events = 0
+    archive_skipped = 0
+    digest_events = 0
+    undated_events = 0
 
+    # Отменённые в админке события не должны возвращаться из архива.
     db_path = settings.web_database_path
-    rows = []
+    cancelled_links = set()
     if os.path.isfile(db_path):
         try:
             with sqlite3.connect(db_path) as conn:
-                cursor = conn.cursor()
-                rows = cursor.execute(
-                    """
-                    SELECT id, caption, event_date, channel_chat_id,
-                           channel_message_id, is_verified
-                    FROM web_posters
-                    WHERE COALESCE(is_cancelled, 0) = 0
-                    """
-                ).fetchall()
-        except sqlite3.Error as exc:
-            print(f"[network] не удалось прочитать {db_path}: {exc}")
-    else:
-        print(f"[network] БД не найдена: {db_path}")
+                for cid, mid in conn.execute(
+                        "SELECT channel_chat_id, channel_message_id "
+                        "FROM web_posters WHERE COALESCE(is_cancelled, 0) = 1"):
+                    link = _poster_link(cid, mid)
+                    if link:
+                        cancelled_links.add(link.casefold())
+        except sqlite3.Error:
+            pass
 
-    for row in rows:
-        post_id, caption, event_date, chat_id, msg_id, is_verified = row
-        if not caption:
+    # ==========================================
+    # 3a. Исторический архив (web_archive_gigs)
+    # ==========================================
+    # Единственный источник событий — web_archive_gigs (импорт
+    # clean_gigs_dataset.json). Новые посты из web_posters сначала
+    # добавляются в JSON командой `python -m web.archive_events sync`.
+    archive_rows = _load_archive_rows()
+    archive_links = {str(row[0]).strip().casefold() for row in archive_rows}
+
+    archive_group_counts = Counter()
+    parsed_archive = []
+    declined_events = 0
+    for (link, event_date, msg_desc, photo_text, _place, groups_json,
+         is_verified, is_declined) in archive_rows:
+        # Отклонённые админом «сырые» события не участвуют в графе.
+        if is_declined:
+            declined_events += 1
+            continue
+        try:
+            raw_groups = [str(g).strip()
+                          for g in json.loads(groups_json or "[]")]
+        except (ValueError, TypeError):
+            raw_groups = []
+        raw_groups = [g for g in raw_groups if g]
+        for name in {g.casefold() for g in raw_groups}:
+            archive_group_counts[name] += 1
+        parsed_archive.append((link, event_date, msg_desc, photo_text,
+                               raw_groups, bool(is_verified)))
+
+    for (link, event_date, msg_desc, photo_text, raw_groups,
+         is_verified) in parsed_archive:
+        if link.casefold() in cancelled_links:
+            continue
+        if not raw_groups:
+            continue
+        # A gig with no date cannot be placed on the timeline; such entries
+        # are usually band bios / announcements, not events.
+        if not event_date:
+            undated_events += 1
+            continue
+        # Weekly roundups list bands from several different gigs; they must
+        # not create "played together" edges.
+        if is_digest_entry({
+            "message_description": msg_desc,
+            "photo_text": photo_text,
+            "groups": raw_groups,
+            "event_date": event_date,
+        }):
+            digest_events += 1
+            continue
+        # В режиме "all" фестивальный лайн-ап на 100+ групп превращается в
+        # 11 000+ связей; в "known" такие события и так почти пустые.
+        if (ARCHIVE_GROUPS_MODE == "all" and ARCHIVE_MAX_GROUPS > 0
+                and len(raw_groups) > ARCHIVE_MAX_GROUPS):
+            archive_skipped += 1
             continue
 
-        clean_post = strip_html(caption)
-        found_bands = []
-        event_date_iso = ""
+        event_date_iso, date_str = _date_parts(event_date)
+        ex_ch, ex_mid = parse_exclusion(link)
+        description = strip_html(msg_desc or photo_text or "")
 
-        date_str = "Дата не указана"
-        if event_date:
-            try:
-                event_date_iso = str(event_date)[:10]
-                dt = datetime.strptime(event_date_iso, '%Y-%m-%d')
-                date_str = dt.strftime('%d.%m.%Y')
-            except ValueError:
-                event_date_iso = ""
+        candidates = []
+        for name in raw_groups:
+            canonical = band_lookup.get(name.casefold())
+            if canonical is None:
+                if ARCHIVE_GROUPS_MODE != "all":
+                    continue
+                if (ARCHIVE_MIN_MENTIONS > 0
+                        and archive_group_counts[name.casefold()]
+                        < ARCHIVE_MIN_MENTIONS):
+                    continue
+                canonical = name
+            candidates.append(canonical)
+        # Парсер иногда пропускает группу в списке, но она есть в тексте —
+        # объединяем, чтобы переход на архив не терял старые связи.
+        candidates.extend(
+            _regex_bands(description, band_pattern, band_pattern_map))
 
-        # Публичная ссылка вида https://t.me/GigsArchive/1380
-        link = ""
-        chat_str = ""
-        msg_str = str(msg_id) if msg_id else ""
-
-        if chat_id and msg_id:
-            chat_str = str(chat_id)
-            if chat_str.startswith('-100'):
-                chat_str = chat_str[4:]
-            elif chat_str.startswith('-'):
-                chat_str = chat_str[1:]
-            username = CHANNEL_USERNAMES.get(chat_str) or DEFAULT_USERNAME
-            link = f"https://t.me/{username}/{msg_id}"
-
-        for canonical, aliases in bands_dict.items():
-            # Исключение: группа не учитывается в этом посте вообще
-            if msg_str and is_excluded(canonical, chat_str, msg_str):
+        groups = []
+        seen_groups = set()
+        for canonical in candidates:
+            key = canonical.casefold()
+            if key in seen_groups or key in non_band:
+                continue
+            if ex_mid and is_excluded(canonical, ex_ch or "", ex_mid):
                 exclusion_hits += 1
                 continue
+            seen_groups.add(key)
+            groups.append(canonical)
 
-            search_terms = [canonical] + aliases
-            for term in search_terms:
-                if not term:
-                    continue
-                if re.search(r'(?<![\w])' + re.escape(term) + r'(?![\w])',
-                             clean_post, re.IGNORECASE):
-                    found_bands.append(canonical)
-                    band_mentions[canonical] += 1
-                    node_metadata[canonical].append({
-                        'date': date_str, 'event_date': event_date_iso,
-                        'event_id': post_id, 'link': link,
-                    })
-                    break
+        if not groups:
+            continue
 
-        unique_bands = list(set(found_bands))
-        if unique_bands:
-            events.append({
-                "id": post_id,
-                "date": date_str,
-                "event_date": event_date_iso,
-                "description": clean_post,
-                "link": link,
-                "groups": sorted(unique_bands),
-                "is_verified": bool(is_verified),
+        archive_events += 1
+        groups = sorted(groups)
+        event_id = f"archive:{link}"
+        archive_event_groups[link] = set(groups)
+        for canonical in groups:
+            band_mentions[canonical] += 1
+            node_metadata[canonical].append({
+                'date': date_str, 'event_date': event_date_iso,
+                'event_id': event_id, 'link': link,
             })
-        if len(unique_bands) >= 2:
-            for b1, b2 in itertools.combinations(sorted(unique_bands), 2):
+        events.append({
+            "id": event_id,
+            "date": date_str,
+            "event_date": event_date_iso,
+            "description": description,
+            "link": link,
+            "groups": groups,
+            "is_verified": is_verified,
+            "source": "archive",
+        })
+        if len(groups) >= 2:
+            for b1, b2 in itertools.combinations(groups, 2):
                 edge_metadata[(b1, b2)].append({
                     'date': date_str, 'event_date': event_date_iso,
-                    'event_id': post_id, 'link': link,
+                    'event_id': event_id, 'link': link,
                 })
 
     # ---- Ручные связи ----
     for edge in manual_edges:
-        b1, b2 = sorted([edge['source'], edge['target']])
+        # Ручные связи тоже могут быть записаны алиасом или в другом регистре
+        # («Unseen» vs «UNSEEN») — приводим к каноническому имени.
+        b1 = band_lookup.get(str(edge['source']).strip().casefold(),
+                             str(edge['source']).strip())
+        b2 = band_lookup.get(str(edge['target']).strip().casefold(),
+                             str(edge['target']).strip())
+        b1, b2 = sorted([b1, b2])
         date_str = edge.get('date', 'Вручную')
         link = edge.get('link', '')
         note = edge.get('note', '')
@@ -421,13 +684,34 @@ def _build_data():
             exclusion_hits += 1
             continue
 
-        edge_metadata[(b1, b2)].append({'date': date_str, 'link': link, 'note': note})
+        occurrences = edge_metadata[(b1, b2)]
+        # Не удваиваем вес, если этот же пост уже дал связь из архива/БД.
+        if link and any(o.get('link') == link for o in occurrences):
+            continue
+        occurrences.append({'date': date_str, 'link': link, 'note': note})
         if b1 not in band_mentions:
             band_mentions[b1] = 0
         if b2 not in band_mentions:
             band_mentions[b2] = 0
 
-        # не дублируем событие, если этот же пост уже дал упоминание группы
+        # Раньше ручные связи жили только в edge_metadata. Теперь клиент
+        # строит граф из events, поэтому каждой ручной паре нужен event.
+        # Если тот же пост уже есть в архиве и содержит обе группы — не
+        # дублируем; иначе добавляем событие с датой ручной связи.
+        covered = link and b1 in archive_event_groups.get(link, ()) \
+            and b2 in archive_event_groups.get(link, ())
+        if not covered:
+            manual_iso, manual_date = _manual_date_parts(date_str)
+            events.append({
+                "id": f"manual:{len(events)}",
+                "date": manual_date,
+                "event_date": manual_iso,
+                "description": note,
+                "link": link,
+                "groups": [b1, b2],
+                "is_verified": True,   # ручная связь кураторская, не AI
+                "source": "manual",
+            })
         def already_has(band):
             return any(m.get('link') == link for m in node_metadata.get(band, ()))
 
@@ -449,11 +733,18 @@ def _build_data():
             G_nx.add_edge(b1, b2, weight=len(occurrences))
 
         if G_nx.number_of_edges() > 0:
-            communities = list(community.greedy_modularity_communities(G_nx))
-            for i, comm in enumerate(communities):
+            comm_list = list(community.greedy_modularity_communities(G_nx))
+            for i, comm in enumerate(comm_list):
                 for band in comm:
                     band_to_community[band] = i
-            n_communities = len(communities)
+            n_communities = len(comm_list)
+
+    # Степень узла в полном графе — подсказка для клиента: на старте
+    # показываем подписи только у самых заметных групп, остальные — по зуму.
+    degree = Counter()
+    for b1, b2 in edge_metadata:
+        degree[b1] += 1
+        degree[b2] += 1
 
     # ==========================================
     # 5. Узлы
@@ -466,7 +757,7 @@ def _build_data():
 
         if comm_id != -1:
             color = COLORS[comm_id % len(COLORS)]
-            title = f"{band}\nУпоминаний: {count}\nКлан: #{comm_id + 1}"
+            title = f"{band}\nУпоминаний: {count}\nСообщество #{comm_id + 1}"
         else:
             color = '#7c7869'
             title = f"{band}\nУпоминаний: {count}\nОдиночка"
@@ -476,6 +767,8 @@ def _build_data():
         nodes.append({
             "id": band, "label": band, "value": size,
             "color": color, "title": title,
+            "mentions": count, "community": comm_id,
+            "degree": degree.get(band, 0),
             "shape": "dot", "font": {"color": "#f5efdc"},
         })
         added_nodes.add(band)
@@ -488,18 +781,14 @@ def _build_data():
         if b1 not in added_nodes or b2 not in added_nodes:
             continue
         weight = len(occurrences)
-        edge_width = 1 + (weight * 1.5)
-        opacity = min(0.2 + (weight * 0.15), 0.9)
+        edge_width = 1 + (weight ** 0.5) * 1.6
+        opacity = min(0.18 + (weight * 0.12), 0.85)
 
-        def sort_key(x):
-            return (datetime.strptime(x['date'], '%d.%m.%Y')
-                    if x['date'] not in ('Вручную', 'Дата не указана')
-                    else datetime.min)
-        sorted_occ = sorted(occurrences, key=sort_key)
-        tooltip = f"{b1} + {b2}\n\n" + "\n".join(o['date'] for o in sorted_occ)
+        # Длинный список дат в title раздувал HTML на ~600 КБ. Клиент и так
+        # знает все события и показывает историю связи в панели по клику.
+        tooltip = f"{b1} + {b2}\nСовместных концертов: {weight}"
 
-        # Стабильный id связи (b1|b2) — нужен для инкрементального обновления
-        # графа на клиенте (DiffNodesAndEdges по id) и для карточки связи.
+        # Стабильный id связи (b1|b2) — нужен для карточки связи.
         edges.append({
             "id": f"{b1}|{b2}", "from": b1, "to": b2,
             "value": weight, "title": tooltip,
@@ -507,14 +796,32 @@ def _build_data():
             "width": edge_width,
         })
 
-    edge_metadata_json = {f"{b1}|{b2}": v for (b1, b2), v in edge_metadata.items()}
+    # Сводка по сообществам: используется для цвета/подписи клана в
+    # карточке группы. Сами группы в графе не объединяются.
+    comm_rows = defaultdict(lambda: {"size": 0, "mentions": 0, "groups": []})
+    for node in nodes:
+        cid = node["community"]
+        row = comm_rows[cid]
+        row["size"] += 1
+        row["mentions"] += max(int(node.get("mentions") or 0), 0)
+        row["groups"].append((node.get("mentions") or 0, node["id"]))
+    communities = []
+    for cid, row in comm_rows.items():
+        top = [name for _, name in sorted(row["groups"], reverse=True)[:4]]
+        communities.append({
+            "id": cid,
+            "size": row["size"],
+            "mentions": row["mentions"],
+            "color": COLORS[cid % len(COLORS)] if cid >= 0 else '#7c7869',
+            "top": top,
+        })
+    communities.sort(key=lambda c: (-c["size"], c["id"]))
 
     return {
         "nodes": nodes,
         "edges": edges,
-        "node_metadata": dict(node_metadata),
-        "edge_metadata": edge_metadata_json,
         "events": events,
+        "communities": communities,
         "band_info": band_info,
         "options": NET_OPTIONS,
         "stats": {
@@ -523,6 +830,11 @@ def _build_data():
             "communities": n_communities,
             "exclusions": exclusion_hits,
             "profiles": len(band_info),
+            "archive_events": archive_events,
+            "archive_skipped": archive_skipped,
+            "declined_events": declined_events,
+            "digest_events": digest_events,
+            "undated_events": undated_events,
         },
     }
 
@@ -551,11 +863,30 @@ def _signature() -> str:
                     " COALESCE(SUM(id * is_verified), 0) FROM web_posters"
                 ).fetchone()
                 parts.append("|".join(str(x) for x in row))
+                try:
+                    try:
+                        arow = conn.execute(
+                            "SELECT COUNT(*), COALESCE(MAX(id), 0),"
+                            " COALESCE(MAX(imported_at), ''),"
+                            " COALESCE(SUM(is_verified), 0),"
+                            " COALESCE(SUM(is_declined), 0)"
+                            " FROM web_archive_gigs"
+                        ).fetchone()
+                    except sqlite3.Error:
+                        arow = conn.execute(
+                            "SELECT COUNT(*), COALESCE(MAX(id), 0),"
+                            " COALESCE(MAX(imported_at), ''), 0, 0"
+                            " FROM web_archive_gigs"
+                        ).fetchone()
+                    parts.append("arch:" + "|".join(str(x) for x in arow))
+                except sqlite3.Error:
+                    parts.append("arch:none")
         else:
             parts.append("nodb")
     except sqlite3.Error:
         parts.append("dberr")
-    for path in (BANDS_JSON, MANUAL_EDGES_JSON, EXCLUSIONS_JSON, BAND_INFO_JSON):
+    for path in (BANDS_JSON, MANUAL_EDGES_JSON, EXCLUSIONS_JSON, BAND_INFO_JSON,
+                 ARCHIVE_DATASET, NON_BAND_JSON):
         try:
             parts.append(str(os.path.getmtime(path)))
         except OSError:
@@ -573,6 +904,13 @@ def _content_version(data) -> str:
         h.update(json.dumps(data[key], sort_keys=True,
                             ensure_ascii=False).encode("utf-8"))
     return h.hexdigest()[:12]
+
+
+def invalidate_cache() -> None:
+    """Force the next /network request to rebuild (e.g. after verification)."""
+    _CACHE["data"] = None
+    _CACHE["sig"] = None
+    _SIG_CACHE["value"] = ""
 
 
 def build_network_data(force=False):

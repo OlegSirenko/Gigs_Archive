@@ -5,12 +5,14 @@ Telegram usernames of the same people who moderate in the bot).
 """
 
 import asyncio
+import json
 import os
 import re
 from datetime import datetime
 
 from sqlalchemy.orm import noload
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import (APIRouter, Body, File, Form, HTTPException, Request,
+                     UploadFile)
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -25,9 +27,11 @@ from web.config import settings
 from web.cancelled_images import (LABEL_KEY_EN, LABEL_KEY_RU,
                                   ensure_cancelled_image, get_cancelled_label,
                                   get_setting, is_cancelled, set_setting)
-from web.database import (ModerationStatus, Poster, WebPoster, get_session,
-                          get_web_session, set_poster_cancelled,
+from web.database import (ArchiveGig, ModerationStatus, Poster, WebPoster,
+                          get_session, get_web_session,
+                          set_archive_verification, set_poster_cancelled,
                           set_poster_verified, sync_web_posters)
+from web.event_utils import is_digest_entry
 from web.helpers import slugify, unique_slug
 from web.image_storage import (
     UPLOADS_URL_PREFIX,
@@ -56,6 +60,11 @@ templates.env.filters["kind_label"] = i18n_web.kind_label
 def _flash(request: Request) -> str:
     """One-shot message passed via query string (?msg=...), shown on the page."""
     return (request.query_params.get("msg") or "")[:200]
+
+
+def _json_for_script(obj) -> str:
+    """JSON safe to inline inside <script> (same rule as public.py)."""
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
 
 
 def _ctx(request: Request, **extra):
@@ -229,22 +238,139 @@ def dashboard(request: Request, q: str = "", only_cancelled: int = 0):
                                            msg=_flash(request)))
 
 
+ARCHIVE_STATUSES = ("pending", "approved", "declined")
+
+
+def _archive_query(ws, status: str):
+    """Базовый фильтр очереди проверки архивных событий."""
+    query = ws.query(ArchiveGig)
+    if status == "approved":
+        return query.filter(ArchiveGig.is_verified.is_(True))
+    if status == "declined":
+        return query.filter(ArchiveGig.is_declined.is_(True))
+    if status == "pending":
+        return query.filter(ArchiveGig.is_verified.is_(False),
+                            ArchiveGig.is_declined.is_(False))
+    return query
+
+
+def _archive_counts(ws) -> dict:
+    total = ws.query(ArchiveGig).count()
+    approved = (ws.query(ArchiveGig)
+                .filter(ArchiveGig.is_verified.is_(True)).count())
+    declined = (ws.query(ArchiveGig)
+                .filter(ArchiveGig.is_declined.is_(True)).count())
+    pending = (ws.query(ArchiveGig)
+               .filter(ArchiveGig.is_verified.is_(False),
+                       ArchiveGig.is_declined.is_(False)).count())
+    return {"total": total, "pending": pending,
+            "approved": approved, "declined": declined}
+
+
+def _archive_card(row: ArchiveGig) -> dict:
+    """Serialize an archive gig for the swipe deck (no heavy ORM refs)."""
+    try:
+        groups = json.loads(row.groups_json or "[]")
+    except (TypeError, ValueError):
+        groups = []
+    groups = [str(g) for g in groups if str(g).strip()]
+    digest = is_digest_entry({
+        "message_description": row.message_description or "",
+        "photo_text": row.photo_text or "",
+        "groups": groups,
+        "event_date": row.event_date.isoformat() if row.event_date else "",
+    })
+    return {
+        "id": row.id,
+        "link": row.link or "",
+        "date": row.event_date.isoformat() if row.event_date else "",
+        "message_time": (row.message_time.isoformat()
+                         if row.message_time else ""),
+        "place": row.place or "",
+        "description": row.message_description or "",
+        "photo_text": row.photo_text or "",
+        "groups": groups,
+        "is_digest": bool(digest),
+        "graph_eligible": bool(row.event_date and groups and not digest),
+        "is_verified": bool(row.is_verified),
+        "is_declined": bool(row.is_declined),
+        "status": ("approved" if row.is_verified
+                   else ("declined" if row.is_declined else "pending")),
+        "verified_by": row.verified_by or "",
+    }
+
+
+def _archive_page(ws, status: str, offset: int = 0, limit: int = 24):
+    query = _archive_query(ws, status)
+    rows = (query.order_by(ArchiveGig.event_date.desc().nullslast(),
+                           ArchiveGig.id.desc())
+            .offset(max(0, offset)).limit(max(1, min(limit, 60))).all())
+    return [_archive_card(row) for row in rows]
+
+
 @router.get("/verification")
-def event_verification_page(request: Request, only_unverified: int = 1):
+def event_verification_page(request: Request, status: str = "pending",
+                            source: str = "archive", only_unverified: int = 1):
+    """Admin verification. Default — swipe deck over raw archive events."""
     require_admin(request)
+    status = status if status in ARCHIVE_STATUSES + ("all",) else "pending"
     with get_web_session() as ws:
-        query = ws.query(WebPoster)
-        if only_unverified:
-            query = query.filter(WebPoster.is_verified.is_(False))
-        events = (query.order_by(WebPoster.event_date.desc().nullslast(),
-                                 WebPoster.id.desc()).limit(300).all())
-        unverified_total = (ws.query(WebPoster)
-                            .filter(WebPoster.is_verified.is_(False)).count())
+        counts = _archive_counts(ws)
+        queue = _archive_page(ws, status, 0, 24) if source == "archive" else []
+        # Старый экран новых постов из web_posters остаётся доступен
+        # по ссылке «Новые посты» и не ломает уже привычный процесс.
+        events = []
+        unverified_total = 0
+        if source == "posters":
+            query = ws.query(WebPoster)
+            if only_unverified:
+                query = query.filter(WebPoster.is_verified.is_(False))
+            events = (query.order_by(WebPoster.event_date.desc().nullslast(),
+                                     WebPoster.id.desc()).limit(300).all())
+            unverified_total = (ws.query(WebPoster)
+                                .filter(WebPoster.is_verified.is_(False)).count())
     return templates.TemplateResponse(
         request, "admin/verification.html",
-        _ctx(request, events=events, only_unverified=only_unverified,
+        _ctx(request, source=source, status=status, counts=counts,
+             queue=queue, queue_json=_json_for_script(queue),
+             events=events, only_unverified=only_unverified,
              unverified_total=unverified_total, msg=_flash(request)),
     )
+
+
+@router.get("/verification/queue")
+def archive_verification_queue(request: Request, status: str = "pending",
+                               offset: int = 0, limit: int = 24):
+    require_admin(request)
+    status = status if status in ARCHIVE_STATUSES + ("all",) else "pending"
+    with get_web_session() as ws:
+        items = _archive_page(ws, status, offset, limit)
+        counts = _archive_counts(ws)
+    return {"items": items, "counts": counts,
+            "offset": offset + len(items), "has_more": len(items) >= limit}
+
+
+@router.post("/verification/archive/{gig_id}")
+def archive_verification_decision(request: Request, gig_id: int,
+                                  payload: dict = Body(...)):
+    """Approve / decline / return to queue one raw archive event."""
+    user = require_admin(request)
+    decision = str(payload.get("decision") or "").strip().lower()
+    if decision not in ("approved", "declined", "pending"):
+        raise HTTPException(status_code=400, detail="decision must be "
+                                                   "approved|declined|pending")
+    if not set_archive_verification(gig_id, decision, user.username):
+        raise HTTPException(status_code=404, detail="Archive event not found")
+    # Граф кэшируется; после решения админа он должен обновиться сразу,
+    # не ожидая 15-секундного TTL подписи.
+    try:
+        from web.network import invalidate_cache
+        invalidate_cache()
+    except Exception:
+        pass
+    with get_web_session() as ws:
+        counts = _archive_counts(ws)
+    return {"ok": True, "decision": decision, "counts": counts}
 
 
 @router.post("/posters/{poster_id}/verification")
@@ -253,7 +379,7 @@ def set_event_verification(request: Request, poster_id: int,
     require_admin(request)
     if not set_poster_verified(poster_id, verified):
         raise HTTPException(status_code=404, detail="Event not found")
-    return RedirectResponse("/admin/verification", status_code=303)
+    return RedirectResponse("/admin/verification?source=posters", status_code=303)
 
 
 # ---------------- Events: cancel / uncancel / sync (web DB only) ----------------

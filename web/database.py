@@ -30,6 +30,7 @@ from contextlib import contextmanager
 from sqlalchemy import (
     Boolean,
     Column,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -174,6 +175,71 @@ class WebPoster(Base):
         return f"<WebPoster {self.id} cancelled={self.is_cancelled}>"
 
 
+class GroupComment(Base):
+    """Публичный комментарий к группе (карточка на /network).
+
+    Модель из ТЗ: ``group_name`` + ``author_name`` + ``text`` + ``created_at``.
+    ``is_visible`` оставлен для будущей модерации: скрытые записи не отдаются
+    API, но не удаляются.
+    """
+
+    __tablename__ = "group_comments"
+
+    id = Column(Integer, primary_key=True)
+    group_name = Column(String, nullable=False, index=True)
+    author_name = Column(String, nullable=False)
+    text = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=func.now(), index=True)
+    is_visible = Column(Boolean, nullable=False, default=True,
+                        server_default="1", index=True)
+
+    def __repr__(self):
+        return f"<GroupComment {self.group_name!r} by {self.author_name!r}>"
+
+
+class ArchiveGig(Base):
+    """Historical gig parsed from the channel archive (``clean_gigs_dataset.json``).
+
+    Lives in ``posters_web.db`` next to ``web_posters``. Old posts are not in
+    the bot database (they predate it), so they get their own table instead of
+    being forced into ``web_posters`` (which expects a photo file id and is
+    tied to the bot's ``posters.id``).
+
+    ``groups`` is stored as JSON because the parser already produced an explicit
+    list of performers; the network graph can then use it directly instead of
+    re-matching band names against the post text. The same event may be posted
+    in several channels — ``link`` is the unique key and ``duplicate_links``
+    keeps the cross-post references from the dataset.
+    """
+
+    __tablename__ = "web_archive_gigs"
+
+    id = Column(Integer, primary_key=True)
+    link = Column(String, nullable=False, unique=True, index=True)
+    channel_message_id = Column(Integer, nullable=True, index=True)
+    message_time = Column(DateTime, nullable=True)
+    event_date = Column(Date, nullable=True, index=True)
+    place = Column(String, nullable=True)
+    message_description = Column(Text, nullable=True)
+    photo_text = Column(Text, nullable=True)
+    groups_json = Column(Text, nullable=False, default="[]")
+    duplicate_links_json = Column(Text, nullable=False, default="[]")
+    imported_at = Column(DateTime, default=func.now())
+
+    # Ручная проверка «сырых» событий из архива (AI-разбор старых постов).
+    # pending = оба флага False; approved -> is_verified; declined -> is_declined.
+    # Отклонённые события не попадают в граф и список событий.
+    is_verified = Column(Boolean, nullable=False, default=False,
+                         server_default="0", index=True)
+    is_declined = Column(Boolean, nullable=False, default=False,
+                         server_default="0", index=True)
+    verified_at = Column(DateTime, nullable=True)
+    verified_by = Column(String, nullable=True)
+
+    def __repr__(self):
+        return f"<ArchiveGig {self.link} date={self.event_date}>"
+
+
 # ============ Engine / session (bot's shared SQLite file) ============
 
 def _sqlite_pragmas(dbapi_conn, _record):
@@ -222,6 +288,8 @@ def init_web_db():
     # checkfirst=True: идемпотентно — не падать, если таблица уже создана
     # (например, при повторном вызове init_web_db в том же процессе).
     WebPoster.__table__.create(bind=web_engine, checkfirst=True)
+    ArchiveGig.__table__.create(bind=web_engine, checkfirst=True)
+    GroupComment.__table__.create(bind=web_engine, checkfirst=True)
     with web_engine.begin() as conn:
         columns = {
             row[1] for row in conn.exec_driver_sql(
@@ -233,6 +301,21 @@ def init_web_db():
                 "ALTER TABLE web_posters ADD COLUMN "
                 "is_verified BOOLEAN NOT NULL DEFAULT 0"
             )
+        archive_columns = {
+            row[1] for row in conn.exec_driver_sql(
+                "PRAGMA table_info(web_archive_gigs)"
+            ).fetchall()
+        }
+        for name, ddl in (
+            ("is_verified", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("is_declined", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("verified_at", "DATETIME"),
+            ("verified_by", "VARCHAR"),
+        ):
+            if name not in archive_columns:
+                conn.exec_driver_sql(
+                    f"ALTER TABLE web_archive_gigs ADD COLUMN {name} {ddl}"
+                )
 
 
 @contextmanager
@@ -332,5 +415,30 @@ def set_poster_verified(poster_id: int, verified: bool) -> bool:
         if row is None:
             return False
         row.is_verified = bool(verified)
+        s.commit()
+        return True
+
+
+def set_archive_verification(gig_id: int, decision: str,
+                             username: str | None = None) -> bool:
+    """Approve / decline / return to queue a raw archive event.
+
+    decision: ``approved`` | ``declined`` | ``pending``.
+    Returns False only when the row does not exist.
+    """
+    if decision not in ("approved", "declined", "pending"):
+        raise ValueError(f"unknown verification decision: {decision!r}")
+    with get_web_session() as s:
+        row = s.get(ArchiveGig, int(gig_id))
+        if row is None:
+            return False
+        row.is_verified = decision == "approved"
+        row.is_declined = decision == "declined"
+        if decision == "pending":
+            row.verified_at = None
+            row.verified_by = None
+        else:
+            row.verified_at = func.now()
+            row.verified_by = username or None
         s.commit()
         return True

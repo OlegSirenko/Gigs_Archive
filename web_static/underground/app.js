@@ -20,9 +20,9 @@
       mainSite: 'Main site',
       brandAria: 'GigsArchive — home',
       langLabel: 'Language',
-      heroKicker: 'Secret guide · 8 venues · 3 cities',
+      heroKicker: 'Secret guide · 8 venues · 4 cities',
       heroSubtitle: 'Where the music lives',
-      heroSublineStamp: 'Minsk · Grodno · Brest',
+      heroSublineStamp: 'Minsk · Grodno · Brest · Vitebsk',
       intro1: 'Do you enjoy more than just travelling along well-known tourist routes? Do you want to get to know a country from the inside, looking beyond the facades of wide boulevards, museums and conventional entertainment?',
       intro2: 'We invite you to explore the Belarusian underground music scene! Discover where you can headbang at a metal gig and where you can sit back and enjoy some smooth jazz.',
       intro3: 'Feel Belarus through its music!',
@@ -121,9 +121,9 @@
       mainSite: 'На главную',
       brandAria: 'GigsArchive — на главную',
       langLabel: 'Язык',
-      heroKicker: 'Секретный гид · 8 мест · 3 города',
+      heroKicker: 'Секретный гид · 8 мест · 4 города',
       heroSubtitle: 'Где живёт музыка',
-      heroSublineStamp: 'Минск · Гродно · Брест',
+      heroSublineStamp: 'Минск · Гродно · Брест · Витебск',
       intro1: 'Вы любите не просто путешествовать по известным туристическим маршрутам, а действительно узнавать страны изнутри? Заглядывать за фасад широких проспектов, музеев и привычного досуга?',
       intro2: 'Предлагаем вам карту белорусской андеграунд-сцены! Здесь вы узнаете, где можно потрясти волосами на металл-концерте, а где — уютно посидеть под джазовые аккорды.',
       intro3: 'Почувствуйте Беларусь через её музыку!',
@@ -375,6 +375,7 @@
       hours: { en: 'mainly evenings; check the gig calendar', ru: 'преимущественно вечером; проверь афишу' },
       take: { en: 'earplugs, a charged phone and readiness for the crowd.', ru: 'беруши, заряженный телефон и готовность к толпе.' },
       links: [
+        { label: { en: 'Instagram', ru: 'Instagram' }, url: 'https://www.instagram.com/reaktorminsk/' },
         { label: { en: 'On the map', ru: 'На карте' }, url: 'https://maps.app.goo.gl/97AfwERLTx8PL3vw9' }
       ]
     },
@@ -396,7 +397,10 @@
       price: { en: 'free to 35 BYN', ru: 'от 0 до 35 BYN' },
       hours: { en: 'Mon–Tue closed; Wed 18:00–23:00; Thu, Sun 18:00–02:00; Fri–Sat 18:00–04:00', ru: 'пн–вт закрыто; ср 18:00–23:00; чт, вс 18:00–02:00; пт–сб 18:00–04:00' },
       take: { en: 'friends and knowledge of the chorus.', ru: 'компанию и знание припева.' },
-      links: []
+      links: [
+        { label: { en: 'Instagram', ru: 'Instagram' }, url: 'https://www.instagram.com/tntrockclub/' },
+        { label: { en: 'On the map', ru: 'На карте' }, url: 'https://maps.app.goo.gl/182XzN1w12T2aXuX8' }
+      ]
     },
     FN: {
       folder: 'Bar5Grodno', num: '05',

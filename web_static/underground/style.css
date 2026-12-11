@@ -2783,3 +2783,12 @@ html.lightbox-open, body.lightbox-open { overflow: hidden; }
     line-height: 1.5;
   }
 }
+
+/* Keep the city line visible on mobile; allow it to wrap. */
+@media (max-width: 640px) {
+  .hero-subline {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .hero-subline-stamp { display: block; }
+}

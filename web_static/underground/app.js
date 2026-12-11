@@ -26,6 +26,7 @@
       intro1: 'Do you enjoy more than just travelling along well-known tourist routes? Do you want to get to know a country from the inside, looking beyond the facades of wide boulevards, museums and conventional entertainment?',
       intro2: 'We invite you to explore the Belarusian underground music scene! Discover where you can headbang at a metal gig and where you can sit back and enjoy some smooth jazz.',
       intro3: 'Feel Belarus through its music!',
+      heroTestPrompt: 'And to make it easier to decide where to spend the evening, we’ve prepared a short test: “Which bar suits you?” Find your bar soulmate!',
       ctaVenues: 'See the venues',
       ctaTest: 'Skip to the test',
       passBig: 'Admit<br>one',
@@ -42,7 +43,7 @@
       testEyebrow: 'A joke psychological test',
       testTitle: 'Where should you<br><em>gig?</em>',
       testDesc: "The test doesn't pretend to be scientific. It just wants you not to stand indecisively in front of a gig poster on Friday.",
-      inviteLead: "This test doesn't pretend to be scientific. It just wants you not to stand indecisively in front of a gig poster on Friday. Fourteen questions, two answers, eight venues — from a legendary Minsk bar to a pirate tavern with no address. Don't answer “correctly”, answer honestly: there are no correct answers here anyway, only your bar.",
+      inviteLead: "Fourteen questions, two answers, eight venues — from a legendary Minsk bar to a pirate tavern with no address. Don't answer “correctly”, answer honestly: there are no correct answers here anyway, only your bar.",
       quote: '“There are no right answers. Only Friday.”',
       legendLeft: 'Left',
       legendLeftSmall: 'no',
@@ -94,6 +95,8 @@
       close: 'Close',
       modalAbout: 'About the venue',
       authorLabel: 'Author of the material',
+      authorName: 'Sialitskaya Viktoryia.',
+      authorMeta: 'Sialitskaya Viktoryia. Chief Marketing Officer of Gigs Archive',
       creditsLabel: 'Credits',
       materialSourceFooter: 'Photos and videos come from the venues’ official Instagram accounts.',
       materialSourceModal: 'Photo and video source: the venue’s official Instagram account.',
@@ -124,6 +127,7 @@
       intro1: 'Вы любите не просто путешествовать по известным туристическим маршрутам, а действительно узнавать страны изнутри? Заглядывать за фасад широких проспектов, музеев и привычного досуга?',
       intro2: 'Предлагаем вам карту белорусской андеграунд-сцены! Здесь вы узнаете, где можно потрясти волосами на металл-концерте, а где — уютно посидеть под джазовые аккорды.',
       intro3: 'Почувствуйте Беларусь через её музыку!',
+      heroTestPrompt: 'А чтобы тебе было проще решить, где провести вечер, мы подготовили небольшой тест «Какой бар тебе подходит?» Найди свою барную половинку!',
       ctaVenues: 'Смотреть места',
       ctaTest: 'Сразу к тесту',
       passBig: 'Пропуск<br>один',
@@ -140,7 +144,7 @@
       testEyebrow: 'Шуточный психологический тест',
       testTitle: 'Где тебе<br><em>гигать?</em>',
       testDesc: 'Тест не претендует на научность. Он претендует на то, чтобы в пятницу ты не стоял в нерешительности перед афишей.',
-      inviteLead: 'Этот тест не претендует на научность. Он претендует на то, чтобы в пятницу ты не стоял в нерешительности перед афишей. Четырнадцать вопросов, два варианта ответа, восемь мест — от легендарного минского бара до пиратской таверны без адреса. Отвечай не «правильно», а честно: правильных ответов тут всё равно нет, есть только твой бар.',
+      inviteLead: 'Четырнадцать вопросов, два варианта ответа, восемь мест — от легендарного минского бара до пиратской таверны без адреса. Отвечай не «правильно», а честно: правильных ответов тут всё равно нет, есть только твой бар.',
       quote: '«Правильных ответов нет. Есть только пятница»',
       legendLeft: 'Влево',
       legendLeftSmall: 'нет',
@@ -192,6 +196,8 @@
       close: 'Закрыть',
       modalAbout: 'О месте',
       authorLabel: 'Автор материала',
+      authorName: 'Селицкая Виктория.',
+      authorMeta: 'Селицкая Виктория. Chief Marketing Officer of Gigs Archive',
       creditsLabel: 'Автор материала',
       materialSourceFooter: 'Фото и видео — с официальных аккаунтов Instagram заведений.',
       materialSourceModal: 'Источник фото и видео: официальный аккаунт Instagram заведения.',
@@ -464,24 +470,24 @@
     VTB: {
       folder: 'RokiPub', num: '08',
       name: { en: 'Rock Club VTB', ru: 'Rock Club VTB' },
-      city: { en: 'Minsk', ru: 'Минск' },
-      type: { en: 'Pervomaisky Cultural Centre', ru: 'ДК «Первомайский»' },
+      city: { en: 'Vitebsk', ru: 'Витебск' },
+      type: { en: 'Rock club', ru: 'Рок-клуб' },
       tagline: { en: 'Punk for five rubles', ru: 'Панк за пятёрку' },
       about: {
-        en: "A live music venue at Pervomaisky Cultural Centre, hosting occasional gigs for rock and punk fans. The line-up features original rock bands, punk acts and cover bands. Shows aren't held very often, but several acts usually share the stage on the same night. Expect everything from familiar covers to independent Belarusian projects.",
-        ru: 'Концертная площадка при ДК «Первомайский», где время от времени собираются любители рока и панка. В афише — авторские рок-группы, панк-коллективы и кавер-бэнды. Концерты проходят не слишком часто, зато за один вечер на сцене обычно можно увидеть сразу несколько исполнителей. Здесь звучит разная музыка — от знакомых каверов до независимых белорусских проектов.'
+        en: "A rock club in Vitebsk, hosting occasional gigs for rock and punk fans. The line-up features original rock bands, punk acts and cover bands. Shows aren't held very often, but several acts usually share the stage on the same night. Expect everything from familiar covers to independent Belarusian projects.",
+        ru: 'Рок-клуб в Витебске, где время от времени собираются любители рока и панка. В афише — авторские рок-группы, панк-коллективы и кавер-бэнды. Концерты проходят не слишком часто, зато за один вечер на сцене обычно можно увидеть сразу несколько исполнителей. Здесь звучит разная музыка — от знакомых каверов до независимых белорусских проектов.'
       },
       result: {
-        en: "You don't pay for gloss. Five rubles — and three bands in one evening, from familiar covers to independent projects. You like the cultural-centre aesthetic: not a loft with craft beer, but a stage in a community centre, loud punk and people who came to listen, not to take photos. Just don't be late: gigs here aren't every day.",
-        ru: 'Ты не платишь за лоск. Пять рублей — и три группы за вечер, от знакомых каверов до независимых проектов. Тебе близка эстетика ДК: не лофт с крафтом, а сцена в культурном центре, громкий панк и люди, которые пришли слушать, а не фотографироваться. Главное — успеть: концерты тут не каждый день.'
+        en: "You don't pay for gloss. Five rubles — and three bands in one evening, from familiar covers to independent projects. You like the honest rock-club aesthetic: not a loft with craft beer, but a stage, loud punk and people who came to listen, not to take photos. Just don't be late: gigs here aren't every day.",
+        ru: 'Ты не платишь за лоск. Пять рублей — и три группы за вечер, от знакомых каверов до независимых проектов. Тебе близка честная эстетика рок-клуба: не лофт с крафтом, а сцена, громкий панк и люди, которые пришли слушать, а не фотографироваться. Главное — успеть: концерты тут не каждый день.'
       },
-      address: { en: 'Minsk, 120 Maksim Gorky Street, Pervomaisky Cultural Centre', ru: 'Минск, ул. Максима Горького, 120, ДК «Первомайский»' },
+      address: { en: 'Vitebsk, 2A Nekrasova Street', ru: 'Витебск, ул. Некрасова, 2А' },
       price: { en: '5 BYN', ru: '5 BYN' },
       hours: { en: 'check the gig calendar', ru: 'по афише' },
       take: { en: 'a five-ruble note (or a card) and earplugs.', ru: 'пятёрку (или карту) и беруши.' },
       links: [
         { label: { en: 'Instagram', ru: 'Instagram' }, url: 'https://www.instagram.com/rock_club_vtb' },
-        { label: { en: 'On the map', ru: 'На карте' }, url: 'https://maps.app.goo.gl/Gfsbiv6tegfjWFFN9' }
+        { label: { en: 'On the map', ru: 'На карте' }, url: 'https://www.google.com/maps/search/?api=1&query=Vitebsk%2C%20Nekrasova%20Street%202A' }
       ]
     }
   };
@@ -566,7 +572,7 @@
     FN: ['promo_video.mp4'],
     SL: ['promo_video.mp4', 'promo_video_2.mp4'],
     CO: ['promo_video.mp4'],
-    VTB: []
+    VTB: ['promo_video.mp4']
   };
 
   const TICKER = {
@@ -646,6 +652,7 @@
   const lightboxCaption = $('#lightboxCaption');
   const toast = $('#toast');
   const metaDescription = $('#metaDescription');
+  const metaAuthor = $('#metaAuthor');
   const venueModal = $('#venueModal');
   const venueModalContent = $('#venueModalContent');
   const venueModalClose = $('#venueModalClose');
@@ -715,6 +722,7 @@
     document.documentElement.lang = currentLang;
     document.title = t('pageTitle');
     if (metaDescription) metaDescription.setAttribute('content', t('metaDescription'));
+    if (metaAuthor) metaAuthor.setAttribute('content', t('authorMeta'));
 
     applyStaticI18n();
     updateTicker();

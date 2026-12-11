@@ -2763,3 +2763,23 @@ html.lightbox-open, body.lightbox-open { overflow: hidden; }
   .lightbox-figure img { max-height: 72vh; }
   .lightbox-close { top: 8px; right: 10px; }
 }
+
+/* Lead-in sentence directly above the hero navigation buttons. */
+.hero-test-prompt {
+  max-width: 64ch;
+  margin: 24px 0 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--gold);
+  color: var(--paper);
+  font-family: var(--font-type);
+  font-size: clamp(18px, 1.55vw, 22px);
+  line-height: 1.55;
+}
+@media (max-width: 640px) {
+  .hero-test-prompt {
+    margin-top: 20px;
+    padding-left: 11px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+}

@@ -40,9 +40,10 @@ The author credit is embedded in the page and in `<meta name="author">`:
 
 > Селицкая Виктория. Chief Marketing Officer of Gigs Archive
 
-The credits block above the footer names the author and states that photos and
-videos come from the venues' official Instagram accounts. Each venue modal also
-shows its own source line.
+In the EN layout the author is shown as **Sialitskaya Viktoryia**; in the RU
+layout — **Селицкая Виктория**. The credits block above the footer names the
+author and states that photos and videos come from the venues' official
+Instagram accounts. Each venue modal also shows its own source line.
 
 ## Photos and videos
 
@@ -50,7 +51,7 @@ The modal photo strip uses `GigsTest_Static/<folder>` thumbnails from
 `thumbs/<folder>/`. Full-size images open in the lightbox.
 
 Videos are listed in `VIDEOS` in `app.js` and served through
-`/underground-media/<folder>/<file>`. All folders except `RokiPub` have a
+`/underground-media/<folder>/<file>`. Every venue folder now has a
 `promo_video.mp4`; `Saltland` also has `promo_video_2.mp4`, which appears as a
 second tab in the player. To add a video, drop the file into the venue folder
 and add its filename to `VIDEOS`.
@@ -66,7 +67,7 @@ and add its filename to `VIDEOS`.
 | FN | BAR FIVE-NO | `Bar5Grodno` |
 | SL | Saltland Crew | `Saltland` |
 | CO | COYOTE Pub & Club | `Cayote` |
-| VTB | Rock Club VTB | `RokiPub` (logo only, no photos yet) |
+| VTB | Rock Club VTB (Vitebsk, Nekrasova 2A) | `RokiPub` (logo only, no photos yet) |
 
 The quiz weights in `app.js` mirror the key from `GIG_QUIZ_bars.docx`
 (including the 12–14 blitz tie-break). If photos are added/replaced, regenerate
